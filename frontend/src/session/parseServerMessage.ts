@@ -17,6 +17,12 @@ const VALIDATORS: Record<ServerMessage['type'], (m: Fields) => boolean> = {
   'transcript.final': isTranscript,
   latency: () => true,
   error: (m) => isString(m.code) && isString(m.message),
+  epilogue: (m) =>
+    (m.outcome === 'missed' || m.outcome === 'caught') &&
+    isString(m.text) &&
+    isString(m.takeaway) &&
+    // The type of the audio matters only when there is audio.
+    (m.audio === null || (isString(m.audio) && (m.audio_mime === 'audio/mpeg' || m.audio_mime === 'audio/wav'))),
   'session.ended': (m) => isString(m.reason),
 }
 

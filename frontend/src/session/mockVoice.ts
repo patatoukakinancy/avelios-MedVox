@@ -4,6 +4,7 @@
 // A rough stand-in for the backend's speech detection, for local testing only.
 import { floatToPcm16Base64, pcm16Base64ToFloat, SAMPLE_RATE } from '../audio/pcm'
 import type { PatientSummary, ServerMessage } from '../protocol'
+import { EPILOGUE_MIN_TURNS, MOCK_EPILOGUE } from './mockEpilogue'
 import type { SessionEvent, Transport } from './transport'
 
 const SPEECH_RMS = 0.02 // raise it if background noise triggers the mock
@@ -126,6 +127,7 @@ export function openMockVoiceTransport(
       if (message.type === 'session.end') {
         ended = true
         clearTimers()
+        if (turns >= EPILOGUE_MIN_TURNS) emit(MOCK_EPILOGUE)
         emit({ type: 'session.ended', reason: 'client', turns, usage: {} })
       }
     },
