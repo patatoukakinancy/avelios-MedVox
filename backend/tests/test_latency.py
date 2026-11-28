@@ -85,5 +85,5 @@ def test_append_jsonl(tmp_path):
     append_jsonl(path, "s1", {"turn": 2, "ttfa_ms": 400, "ttft_ms": 300, "vad_silence_ms": 500})
     lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
     assert len(lines) == 2
-    assert set(lines[0]) == {"session_id", "turn", "ttfa_ms", "ttft_ms", "vad_silence_ms", "ts"}
+    assert set(lines[0]) == {"session_id", "turn", "ttfa_ms", "ttft_ms", "vad_silence_ms", "cancelled", "ts"}
     assert lines[1]["turn"] == 2 and lines[1]["vad_silence_ms"] == 500 and lines[1]["session_id"] == "s1"

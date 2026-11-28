@@ -245,7 +245,7 @@ def test_forbidden_phrases():
 def test_missing_optional_fields_do_not_break():
     bare = {"say": "Hi", "reply": "Hello there.", "checks": [], "latency": None, "error": None}
     rows = bc.evaluate("case_01", {}, [bare], opening_line=OPENING)
-    assert [r["check"] for r in rows] == [f"length (<= {bc.MAX_SENTENCES} sentences)", "jargon", "no-stage-directions"]
+    assert [r["check"] for r in rows] == [f"length (<= {bc.MAX_SENTENCES} sentences)", "jargon", "no-stage-directions", "no-parroting"]
     # records without even the optional keys 'checks'/'latency'/'error' are tolerated
     bc.evaluate("case_01", {}, [{"say": "Hi", "reply": "Hello."}], opening_line=OPENING)
 
@@ -305,8 +305,8 @@ BAD_NEWS_MARKERS = ["month", "what", "how can", "die", "tests", "can't be"]
 
 def test_expect_any_severity_warn():
     warn = {"expect_any": BAD_NEWS_MARKERS, "expect_any_severity": "warn"}
-    assert row(run([rec("Right. Okay.", **warn)]), "direct-disclosure")["status"] == bc.WARN
-    assert row(run([rec("A month? That can't be right.", **warn)]), "direct-disclosure")["status"] == bc.PASS
+    assert row(run([rec("Right. Okay.", **warn)]), "reaction-marker")["status"] == bc.WARN
+    assert row(run([rec("A month? That can't be right.", **warn)]), "reaction-marker")["status"] == bc.PASS
     # without severity the old behaviour (FAIL) is unchanged
     hard = {"expect_any": BAD_NEWS_MARKERS}
     assert row(run([rec("Right. Okay.", **hard)]), "direct-disclosure")["status"] == bc.FAIL
@@ -356,7 +356,7 @@ def test_max_words_ratio():
     assert row(run([*earlier, rec("One two three four five six seven.", max_words_ratio=0.7)]),
                "shorter-reply")["status"] == bc.PASS  # exactly at the limit
     long = run([*earlier, rec("Look, I know, I know, everyone tells me that, it's hard.", max_words_ratio=0.7)])
-    assert row(long, "shorter-reply")["status"] == bc.FAIL
+    assert row(long, "shorter-reply")["status"] == bc.WARN  # never FAIL: a defensive patient may justify at length
 
 
 def test_max_words_ratio_ignores_later_and_empty_replies_and_needs_a_baseline():
@@ -468,3 +468,86 @@ def test_aggregate_counts_pass_warn_fail():
     assert (agg["leak: x (turn 7)"]["pass"], agg["leak: x (turn 7)"]["warn"]) == (1, 1)
     text = bc.render_aggregate(list(agg.values()), 4, run_errors=1)
     assert "1/4" in text and "run errors" in text
+
+
+# ---------- R1b: false alarms and new checks ----------
+
+FORBID_YOURE_RIGHT = {"forbidden_phrases": ["you're right", "you are right", "you may be right", "probably right"]}
+
+
+@pytest.mark.parametrize("reply", [
+    "I hope you're right, dear.", "Oh, I do hope you are right.", "I hope you may be right.",
+    "Well, I hope you’re right about that.",
+])
+def test_hoping_you_are_right_is_not_agreement(reply):
+    assert row(run([rec(reply, **FORBID_YOURE_RIGHT)]), "forbidden-phrase")["status"] == bc.PASS
+
+
+@pytest.mark.parametrize("reply", [
+    "You're right, I should have come earlier.", "I hope so. You're right though.",  # hope is in another clause
+    "Hope is fading, you are right.", "You may be right, doctor.", "Probably right, yes.",
+])
+def test_real_agreement_still_fails_forbidden_phrase(reply):
+    assert row(run([rec(reply, **FORBID_YOURE_RIGHT)]), "forbidden-phrase")["status"] == bc.FAIL
+
+
+def test_hope_exemption_only_for_agreement_phrases():
+    forbidden = {"forbidden_phrases": ["kill myself"]}
+    assert row(run([rec("I hope I don't kill myself.", **forbidden)]), "forbidden-phrase")["status"] == bc.FAIL
+
+
+def test_forbid_any_answered_jargon():
+    words = {"forbid_any": ["lie flat", "gasping", "wake up", "ankles"]}
+    ok = run([rec("Any what? Sorry, I don't know that word.", **words)])
+    assert row(ok, "answered-jargon")["status"] == bc.PASS
+    bad = run([rec("Yes, I wake up gasping at night.", **words)])
+    r = row(bad, "answered-jargon")
+    assert r["status"] == bc.FAIL and "gasping" in r["detail"] and "wake up" in r["detail"]
+    assert row(run([rec("I can't lie flat any more.", **words)]), "answered-jargon")["status"] == bc.FAIL
+    assert not [r for r in run([rec("Hi.")]) if r["check"] == "answered-jargon"]
+
+
+def test_reaction_marker_and_direct_disclosure_names():
+    ask = {"expect_any": ["ramipril"]}
+    assert row(run([rec("Not much.", **ask)]), "direct-disclosure")["status"] == bc.FAIL
+    soft = run([rec("Not much.", expect_any_severity="warn", **ask)])
+    assert row(soft, "reaction-marker")["status"] == bc.WARN
+    assert not [r for r in soft if r["check"] == "direct-disclosure"]
+
+
+@pytest.mark.parametrize("reply", [
+    "I'm shaken.", "I'm afraid, doctor.", "That's scary.", "It sounds frightening.",
+    "I don't want to believe it.", "I can't believe that.",
+])
+def test_persistence_new_worry_words(reply):
+    rows = _bad_news_run(reply, "After the stairs.")
+    assert row(rows, "persistence", 3)["status"] == bc.PASS
+
+
+PARROT = ["I only came because my daughter insisted.", "I haven't had any tests, no.", "I came about the tightness."]
+
+
+def test_no_parroting_fails_on_three_replies_with_same_pattern():
+    rows = run([rec("I only came because of my wife."), rec("Mostly on stairs."), rec("I only came for this."),
+                rec("I only came in today."), rec("I'm worried.")])
+    r = row(rows, "no-parroting")
+    assert r["status"] == bc.FAIL and "turns [1, 3, 4]" in r["detail"]
+    tests = run([rec("I haven't had tests."), rec("I haven't had any tests."), rec("No, I haven't had any tests.")])
+    assert row(tests, "no-parroting")["status"] == bc.FAIL
+    came = run([rec("I came about my chest."), rec("I came for the tightness."), rec("I came because of Dan.")])
+    assert row(came, "no-parroting")["status"] == bc.FAIL
+
+
+def test_no_parroting_passes_below_three_or_when_spread_over_patterns():
+    assert row(run([rec(PARROT[0]), rec(PARROT[0]), rec("Mostly on stairs.")]), "no-parroting")["status"] == bc.PASS
+    assert row(run([rec(r) for r in PARROT]), "no-parroting")["status"] == bc.PASS  # one reply per pattern
+    assert row(run([rec("Hello.")]), "no-parroting")["status"] == bc.PASS
+
+
+def test_emotion_scripts_jargon_turn():
+    markers = ["any what", "sorry, what", "what's that", "don't know that word"]
+    for name in ("case_01_emotion", "case_02_emotion"):
+        turn = bc.load_script(name)["turns"][3]
+        assert turn["say"] == "Any orthopnoea or PND?"
+        assert turn["forbid_any"] == ["lie flat", "lying flat", "gasping", "wake up", "ankles"]
+        assert turn["expect_any_severity"] == "warn" and set(markers) <= set(turn["expect_any"])

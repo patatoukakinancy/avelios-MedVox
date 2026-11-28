@@ -53,6 +53,7 @@ class Signal:
     usage: dict | None = None
     code: str | None = None
     message: str | None = None
+    reason: str | None = None  # response.done status_details.reason (e.g. max_output_tokens)
 
 
 @dataclass
@@ -202,7 +203,14 @@ def translate(event: dict) -> Translated:
         )
     if t == "response.done":
         resp = event.get("response") or {}
-        return Translated(signal=Signal(RESPONSE_DONE, response_id=resp.get("id"), status=resp.get("status"), usage=resp.get("usage")))
+        details = resp.get("status_details") if isinstance(resp.get("status_details"), dict) else {}
+        err = details.get("error") if isinstance(details.get("error"), dict) else {}
+        reason = details.get("reason") or err.get("code") or err.get("type")
+        return Translated(signal=Signal(
+            RESPONSE_DONE, response_id=resp.get("id"), status=resp.get("status"), usage=resp.get("usage"),
+            code=str(err["code"]) if err.get("code") else None,
+            message=sanitize_error_message(err.get("message")) if err.get("message") else None,
+            reason=sanitize_error_message(reason) if reason else None))
     if t == "error":
         err = event.get("error") or {}
         return Translated(signal=Signal(ERROR, code=str(err.get("code") or err.get("type") or "error"), message=sanitize_error_message(err.get("message"))))
