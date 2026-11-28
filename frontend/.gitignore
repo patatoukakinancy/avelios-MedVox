@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Avatar models and the photos they were made from. Not committed: they can be large, and
+# they can show a real face (see README, "3D patient").
+public/avatars/*.glb
+public/avatars/*.jpg
+public/avatars/*.jpeg
+public/avatars/*.png

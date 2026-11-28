@@ -118,5 +118,19 @@ export function useVoice(send: (message: ClientMessage) => void) {
     return { student: fresh ? value : 0, patient: player.level() }
   }, [player])
 
-  return { micState, micError, patientSpeaking, startMic, turnMicOff, shutdown, handleEvent, getLevels }
+  const tapOutput = useCallback(() => player.tap(), [player])
+  const setOutputDelay = useCallback((seconds: number) => player.setOutputDelay(seconds), [player])
+
+  return {
+    micState,
+    micError,
+    patientSpeaking,
+    startMic,
+    turnMicOff,
+    shutdown,
+    handleEvent,
+    getLevels,
+    tapOutput,
+    setOutputDelay,
+  }
 }

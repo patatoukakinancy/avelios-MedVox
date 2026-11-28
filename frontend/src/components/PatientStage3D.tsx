@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
+import { createBehaviour } from '../avatar/behaviour'
+import { loadAvatar } from '../avatar/loadAvatar'
+import type { AvatarProfile } from '../avatar/profiles'
+import type { TranscriptItem } from '../session/sessionReducer'
+import type { useVoice } from '../session/useVoice'
+
+export type AvatarStatus = 'loading' | 'ready' | 'failed'
+
+interface Props {
+  voice: ReturnType<typeof useVoice>
+  profile: AvatarProfile
+  transcript: TranscriptItem[]
+  onStatus: (status: AvatarStatus) => void
+}
+
+// The 3D patient. It draws into its own element and is removed with the component.
+export function PatientStage3D({ voice, profile, transcript, onStatus }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const { tapOutput, setOutputDelay, getLevels, patientSpeaking } = voice
+  const patientSpeakingRef = useRef(patientSpeaking)
+  const [behaviour] = useState(() => createBehaviour(profile))
+
+  useEffect(() => {
+    behaviour.hear(transcript)
+  }, [behaviour, transcript])
+
+  useEffect(() => {
+    patientSpeakingRef.current = patientSpeaking
+  }, [patientSpeaking])
+
+  useEffect(() => {
+    const parent = containerRef.current
+    if (!parent) return
+    let cancelled = false
+    let remove: (() => void) | null = null
+    // Each load gets its own element: a cancelled load cannot disturb the next one.
+    const container = document.createElement('div')
+    container.className = 'avatar-canvas'
+    parent.append(container)
+    onStatus('loading')
+
+    loadAvatar({
+      container,
+      profile,
+      tapOutput,
+      setOutputDelay,
+      isPatientSpeaking: () => patientSpeakingRef.current,
+      onFrame: (head) =>
+        behaviour.frame(head, {
+          now: performance.now(),
+          patientSpeaking: patientSpeakingRef.current,
+          studentLevel: getLevels().student,
+        }),
+      isCancelled: () => cancelled,
+    })
+      .then((dispose) => {
+        if (!dispose) return
+        if (cancelled) return dispose()
+        remove = dispose
+        onStatus('ready')
+      })
+      .catch((error) => {
+        console.warn('[avatar] showing the drawing instead', error)
+        if (!cancelled) onStatus('failed')
+      })
+
+    return () => {
+      cancelled = true
+      remove?.()
+      container.remove()
+    }
+  }, [profile, tapOutput, setOutputDelay, getLevels, behaviour, onStatus])
+
+  return <div className="avatar-stage" ref={containerRef} aria-hidden="true" />
+}

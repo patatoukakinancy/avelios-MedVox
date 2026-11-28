@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@met4citizen/headaudio": "^1.1.0",
+    "@met4citizen/talkinghead": "^1.8.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

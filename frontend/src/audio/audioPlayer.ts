@@ -13,6 +13,9 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
   let context: AudioContext | null = null
   // All sources play through the analyser, which only measures them for the call animation.
   let analyser: AnalyserNode | null = null
+  // Holds the sound back while the avatar works out its mouth shapes. 0 without an avatar.
+  let delay: DelayNode | null = null
+  let outputDelay = 0
   const waveform = new Float32Array(1024) // about 43 ms
   const active = new Set<AudioBufferSourceNode>()
   let segments: Segment[] = []
@@ -34,7 +37,10 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
     if (!analyser) {
       analyser = context.createAnalyser()
       analyser.fftSize = waveform.length
-      analyser.connect(context.destination)
+      delay = context.createDelay(1)
+      delay.delayTime.value = outputDelay
+      analyser.connect(delay)
+      delay.connect(context.destination)
     }
     void context.resume()
     return { output: context, input: analyser }
@@ -77,8 +83,8 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
     stop,
     // How much of the audio queued since the last stop() has actually been heard.
     playedMs() {
-      // outputLatency: rendered audio that has not reached the speakers yet.
-      const now = context ? context.currentTime - (context.outputLatency || 0) : 0
+      // outputLatency and outputDelay: rendered audio that has not reached the speakers yet.
+      const now = context ? context.currentTime - (context.outputLatency || 0) - outputDelay : 0
       const seconds = segments.reduce(
         (sum, { start, duration }) => sum + Math.max(0, Math.min(duration, now - start)),
         0,
@@ -86,6 +92,15 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
       return Math.round(seconds * 1000)
     },
     isPlaying: () => active.size > 0,
+    // Where a listener (the avatar's lip-sync) can hear the audio before it is delayed.
+    tap() {
+      const { output, input } = ensureContext()
+      return { context: output, node: input }
+    },
+    setOutputDelay(seconds: number) {
+      outputDelay = seconds
+      if (delay) delay.delayTime.value = seconds
+    },
     // Loudness of what is playing right now.
     level() {
       if (!analyser || active.size === 0) return 0
@@ -98,6 +113,7 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
       void context?.close()
       context = null
       analyser = null
+      delay = null
     },
   }
 }

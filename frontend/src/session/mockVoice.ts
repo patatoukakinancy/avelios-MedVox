@@ -1,5 +1,6 @@
 // Fake voice-mode server: detects speech by volume and plays your own words back.
-// A typed question gets a short tone as its spoken reply.
+// A typed question gets a short tone as its spoken reply, and the same words as the reply's
+// text: type "My chest feels tight." to try the avatar's body language.
 // A rough stand-in for the backend's speech detection, for local testing only.
 import { floatToPcm16Base64, pcm16Base64ToFloat, SAMPLE_RATE } from '../audio/pcm'
 import type { PatientSummary, ServerMessage } from '../protocol'
@@ -17,11 +18,10 @@ function rms(base64: string) {
   return Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / (samples.length || 1))
 }
 
-// The spoken reply to a typed question: 1.5 s of a soft, wavering tone in 40 ms chunks.
-let toneChunks: string[] | null = null
-function typedReplyAudio() {
-  if (toneChunks) return toneChunks
-  const seconds = 1.5
+// The spoken reply to a typed question: a soft, wavering tone in 40 ms chunks, about as long
+// as the text would take to say.
+function typedReplyAudio(text: string) {
+  const seconds = Math.max(1.5, text.length / 14)
   const samples = new Float32Array(SAMPLE_RATE * seconds)
   for (let i = 0; i < samples.length; i++) {
     const t = i / SAMPLE_RATE
@@ -29,7 +29,7 @@ function typedReplyAudio() {
     samples[i] = 0.15 * envelope * Math.sin(2 * Math.PI * 220 * t)
   }
   const chunk = SAMPLE_RATE * 0.04
-  toneChunks = []
+  const toneChunks: string[] = []
   for (let start = 0; start < samples.length; start += chunk) {
     toneChunks.push(floatToPcm16Base64(samples.subarray(start, start + chunk)))
   }
@@ -87,8 +87,8 @@ export function openMockVoiceTransport(
     turns += 1
     emit({ type: 'transcript.final', role: 'user', item_id: `user_${turns}`, text: question })
     const item_id = `patient_${turns}`
-    const text = '[mock reply] Answering your typed question.'
-    const chunks = typedReplyAudio()
+    const text = question
+    const chunks = typedReplyAudio(text)
     emit({ type: 'transcript.delta', role: 'patient', item_id, text }, 300)
     chunks.forEach((audio, i) => emit({ type: 'audio.delta', audio }, 300 + i * 10))
     const end = 300 + chunks.length * 10
