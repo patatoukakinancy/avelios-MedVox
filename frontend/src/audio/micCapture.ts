@@ -1,6 +1,8 @@
 import { SAMPLE_RATE } from './pcm'
 
 export interface MicCapture {
+  // The microphone itself, so that a recording does not have to open it a second time.
+  stream: MediaStream
   stop(): void
 }
 
@@ -34,6 +36,7 @@ export async function startMicCapture(
     stream.getAudioTracks().forEach((track) => (track.onended = onLost))
 
     return {
+      stream,
       stop() {
         worklet.port.onmessage = null
         release()

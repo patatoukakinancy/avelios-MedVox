@@ -14,12 +14,14 @@ Use `?transport=mock` for UI work.
 - Talking over the patient stops playback and sends `interrupt` with `played_ms`. Audio arriving in the
   next 400 ms is dropped; this relies on the backend's `VAD_SILENCE_MS` being at least 400.
 - If the server opens a text session instead (`session.ready.mode`), the UI switches to text.
-- A live voice consultation shows a call view (`CallStage.tsx`) instead of text: a wave around
-  whoever is talking. The patient's wave follows playback. The server does not say when the student
-  stops, so the student's wave follows the mic volume (`STUDENT_SPEECH_RMS`); it stays off while the
-  patient's audio plays. The patient's drawing depends on `public_card.sex`.
+- A live voice consultation shows a video-call view (`CallStage.tsx`) instead of text, with the
+  controls under the picture (`CallControls.tsx`): Mic, Camera, Record, Type, End. A border around
+  the picture shows that the patient is talking, following playback. The server does not say when
+  the student stops, so the ring around Mic follows the mic volume (`STUDENT_SPEECH_RMS`); it stays
+  off while the patient's audio plays. Without an animated patient, a simple drawing that depends
+  on `public_card.sex` is shown.
 - The transcript appears when the session ends. A text consultation always shows it.
-- "Type instead" (noisy room) turns the microphone off and sends typed questions with `text.send`
+- "Type" (noisy room) turns the microphone off and sends typed questions with `text.send`
   in the same voice session; the patient still answers aloud.
 - A timer runs during the session. At the end, a summary shows the duration and the response
   times from `latency` (`ttfa_ms + vad_silence_ms` for spoken questions, else the first output),
@@ -27,6 +29,23 @@ Use `?transport=mock` for UI work.
 - The student's transcript can arrive after the patient's reply, so `speech.started` adds a "…" line
   that the transcript replaces in place. Unfilled lines are dropped at the end of the session, or
   after 20 s when the student speaks again.
+
+## Camera and recording (voice mode)
+
+- **Nothing starts by itself.** The camera and the recording each have a button, and a file
+  reaches the computer only through "Save". Both stop when the call stops.
+- Everything stays in the browser: no upload, no backend change, no extra API cost. Audio is
+  still sent to the server only while the microphone is on.
+- The student's picture is in the lower left corner of the patient's (`.self-view`).
+- What a recording contains is fixed when it starts. **Camera off: sound only** (`.m4a`).
+  **Camera on: video** (`.mp4`, 1280x720, about 8 MB a minute at most), with the student large and
+  the patient small in the lower left corner (`video/drawCallFrame.ts`). While the camera is off
+  during a video recording, the picture says "Camera off". WebM is used if the browser cannot
+  write MP4.
+- The student's voice is recorded only while the microphone is on. Typed questions are not heard.
+- Recordings are kept in memory: unsaved ones are lost on leaving the consultation or the page.
+- In a hidden tab the browser slows drawing down, so the video picture may freeze.
+- A recording shows the student's face and voice: they decide whether to save or share it.
 
 ## Animated patient (voice mode)
 
@@ -80,7 +99,7 @@ keep nothing else there. Git ignores any other file in it.
 
 ### Trying it without cost
 
-With `?transport=mock`, choose "Type instead": the mock repeats what you type as the patient's
+With `?transport=mock`, choose "Type": the mock repeats what you type as the patient's
 words, so `My dad had a heart attack.` makes the patient look worried. With the microphone on,
 your own speech is played back and drives the lip-sync. A test that reads pixels from the
 patient's canvas slows the page badly; the app never does.
