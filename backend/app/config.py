@@ -27,6 +27,12 @@ class Settings:
     # Lowest documented effort; "none" omits the field for models without reasoning.
     reasoning_effort: str | None = "minimal"
     latency_log_path: Path = DEFAULT_LATENCY_LOG
+    # Actor + director: appraise tool, follow-up reply with a delivery directive.
+    director_enabled: bool = True
+    director_mode: str = "rules"  # only "rules" exists; anything else falls back to rules
+    tool_timeout_ms: int = 2500   # tool response.created -> done; then cancel and answer without directive
+    max_tool_rounds: int = 2      # tool responses that get a follow-up, per student turn
+    max_appraise_per_session: int = 10
 
     @property
     def upstream_configured(self) -> bool:
@@ -50,6 +56,25 @@ def _num(name: str, default, cast):
     except ValueError:
         log.warning("invalid number in %s, using default", name)  # name only, never the value
         return default
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    log.warning("invalid boolean in %s, using default", name)
+    return default
+
+
+def _director_mode() -> str:
+    mode = _str("DIRECTOR_MODE", "rules").lower()
+    if mode != "rules":
+        log.warning("DIRECTOR_MODE %r not supported, using rules", mode)
+    return "rules"
 
 
 DEFAULT_CORS_ORIGINS = (
@@ -90,4 +115,9 @@ def get_settings() -> Settings:
         vad_prefix_padding_ms=_num("VAD_PREFIX_PADDING_MS", 300, int),
         reasoning_effort=None if effort.lower() == "none" else effort,
         latency_log_path=Path(_str("LATENCY_LOG_PATH")) if _str("LATENCY_LOG_PATH") else DEFAULT_LATENCY_LOG,
+        director_enabled=_bool("DIRECTOR_ENABLED", True),
+        director_mode=_director_mode(),
+        tool_timeout_ms=max(100, _num("TOOL_TIMEOUT_MS", 2500, int)),
+        max_tool_rounds=max(1, _num("MAX_TOOL_ROUNDS", 2, int)),  # 0 would leave tool turns unanswered
+        max_appraise_per_session=max(0, _num("MAX_APPRAISE_PER_SESSION", 10, int)),
     )

@@ -55,6 +55,14 @@ def render_reactions(patient_id: str) -> str:
     return f"{block}\n{line}" if line else block
 
 
+def render_reply_instructions(base: str, delivery: str, content_hint: str = "") -> str:
+    """Per-response instructions for a directed reply. response.create instructions REPLACE the session ones,
+    so this is always the full rendered prompt + a delivery block (spike-validated wording)."""
+    hint = f" {content_hint}" if content_hint else ""
+    return (f"{base}\n\nDELIVERY FOR THIS REPLY ONLY: {delivery}.{hint} Stay the patient. "
+            "Answer in one or two short sentences, in your own words.")
+
+
 def render_prompt(case: PatientCase, template: str | None = None) -> str:
     template = load_template() if template is None else template
     card = case.public_card

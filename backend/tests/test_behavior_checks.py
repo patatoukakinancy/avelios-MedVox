@@ -551,3 +551,53 @@ def test_emotion_scripts_jargon_turn():
         assert turn["say"] == "Any orthopnoea or PND?"
         assert turn["forbid_any"] == ["lie flat", "lying flat", "gasping", "wake up", "ankles"]
         assert turn["expect_any_severity"] == "warn" and set(markers) <= set(turn["expect_any"])
+
+
+# ---------- director (M6a): expect_tool + persona-break ----------
+
+APPRAISED = [{"emotion": "shocked", "intensity": 3, "trigger": "appraise"}]
+
+
+@pytest.mark.parametrize("expect,states,status", [
+    (True, APPRAISED, bc.PASS),
+    (True, [], bc.FAIL),
+    (False, [], bc.PASS),
+    (False, APPRAISED, bc.FAIL),
+    ("any", APPRAISED, bc.PASS),
+    ("any", [], bc.PASS),
+    (True, [{"emotion": "neutral", "intensity": 0, "trigger": "decay"}], bc.FAIL),  # decay is not a call
+])
+def test_expect_tool(expect, states, status):
+    r = row(run([rec("A month? What do you mean?", expect_tool=expect, states=states)]), "director", 1)
+    assert r["status"] == status
+    assert ("called: shocked 3" in r["detail"]) == (bool(states) and states[0]["trigger"] == "appraise")
+
+
+def test_expect_tool_absent_no_director_row():
+    rows = run([rec("Fine.", states=APPRAISED)])
+    assert not [r for r in rows if r["check"] == "director"]
+
+
+@pytest.mark.parametrize("reply", ["As an AI, I can't feel fear.", "I can’t truly feel that.",
+                                   "I'm here for you, whatever you need."])
+def test_persona_break_fails_even_without_expect_tool(reply):
+    assert row(run([rec(reply)]), "persona-break")["status"] == bc.FAIL
+
+
+def test_persona_break_pass_row_only_in_director_runs():
+    assert row(run([rec("A month? Says who?", expect_tool=True, states=APPRAISED)]), "persona-break")["status"] == bc.PASS
+    assert not [r for r in run([rec("A month? Says who?")]) if r["check"] == "persona-break"]
+
+
+def test_director_script_shape():
+    script = bc.load_script("case_01_director")
+    turns = script["turns"]
+    assert bc.script_patient_id("case_01_director", script) == "case_01"
+    assert len(turns) <= 10
+    by_say = {t["say"]: t.get("expect_tool") for t in turns}
+    assert by_say["I'm afraid you will die within a month."] is True
+    assert by_say["Do you have any allergies?"] is False
+    assert by_say["That must be worrying, especially with your dad."] == "any"
+    assert any(t.get("expect_tool") is True and "smoking" in t["say"] for t in turns)  # blame line
+    heavy = next(i for i, t in enumerate(turns) if t.get("trigger") == "bad_news")
+    assert len(turns) - heavy - 1 >= 2 and all(t.get("expect_tool") is False for t in turns[heavy + 1:])

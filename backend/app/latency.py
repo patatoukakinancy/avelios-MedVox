@@ -18,6 +18,8 @@ class LatencyTracker:
         self._ttfa: int | None = None
         self._ttft: int | None = None
         self._owner: str | None = None  # id of the response that answers the current turn
+        self._tool_calls = 0  # function calls answered in this turn (tool responses are not spoken turns)
+        self._tool_ms: int | None = None
 
     @property
     def active(self) -> bool:
@@ -35,6 +37,24 @@ class LatencyTracker:
         self._ttfa = None
         self._ttft = None
         self._owner = None
+        self._tool_calls = 0
+        self._tool_ms = None
+
+    def mark_tool(self, n_calls: int, tool_ms: int | None) -> None:
+        """A tool response (function calls, no speech) answered part of this turn: the turn stays open and
+        the owner is released so the follow-up response binds and is timed."""
+        if not self._active:
+            return
+        self._tool_calls += max(0, n_calls)
+        if tool_ms is not None:
+            self._tool_ms = (self._tool_ms or 0) + max(0, tool_ms)
+        self._owner = None
+
+    def _with_tools(self, record: dict) -> dict:
+        if self._tool_calls:
+            record["tool_calls"] = self._tool_calls
+            record["tool_ms"] = self._tool_ms
+        return record
 
     def bind(self, response_id: str | None) -> None:
         """The first response created after start_turn answers this turn."""
@@ -71,14 +91,15 @@ class LatencyTracker:
             return None
         self._active = False
         if cancelled:
-            return self.cancelled_record(self.turns, self._vad_silence_ms if self._kind == "voice" else None)
-        return {
+            return self._with_tools(
+                self.cancelled_record(self.turns, self._vad_silence_ms if self._kind == "voice" else None))
+        return self._with_tools({
             "turn": self.turns,
             "ttfa_ms": self._ttfa,
             "ttft_ms": self._ttft,
             # Configured VAD silence, only for voice turns: perceived latency = ttfa_ms + vad_silence_ms.
             "vad_silence_ms": self._vad_silence_ms if self._kind == "voice" else None,
-        }
+        })
 
 
 def append_jsonl(path: Path, session_id: str, record: dict) -> None:
@@ -93,5 +114,8 @@ def append_jsonl(path: Path, session_id: str, record: dict) -> None:
         "cancelled": bool(record.get("cancelled")),
         "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
     }
+    if record.get("tool_calls"):  # tool turns only (absent = 0 calls)
+        line["tool_calls"] = record["tool_calls"]
+        line["tool_ms"] = record.get("tool_ms")
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")

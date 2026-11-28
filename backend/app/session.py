@@ -12,15 +12,21 @@ from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
 
 from . import realtime_adapter as rt
+from . import tools as tools_mod
 from .config import Settings
 from .latency import LatencyTracker, append_jsonl
 from .models import PatientCase
+from .personas import persona_for
+from .prompt import render_prompt, render_reply_instructions
 
 log = logging.getLogger("medvox.session")
 
 MAX_AUDIO_B64_CHARS = 1024 * 1024  # 1 MB per audio.append payload
 MAX_TEXT_CHARS = 2000
 SETUP_TIMEOUT_SECONDS = 10.0
+LATENCY_CLIENT_KEYS = ("turn", "ttfa_ms", "ttft_ms", "vad_silence_ms")  # CONTRACT shape of the latency message
+FOLLOWUP_PREFIX = "followup_"
+FUNCTION_OUTPUT_PREFIX = "fco_"
 
 
 class Upstream(Protocol):
@@ -88,6 +94,23 @@ class SessionRelay:
         self._loop = asyncio.get_running_loop()
         self._started = self._loop.time()
         self._last_input = self._started
+        # ---- actor + director (tool turns) ----
+        self._base_prompt = render_prompt(case)  # rendered once; follow-ups resend it with a delivery block
+        self._tools_on = False  # whether the open upstream session has tools
+        self._tool_ctx = tools_mod.ToolContext(persona=persona_for(case.patient_id),
+                                               max_appraise=settings.max_appraise_per_session)
+        self._epoch = 0  # bumped on every new student input (speech start, interrupt, text.send)
+        self._resp_epoch: dict[str, int] = {}
+        self._resp_created: dict[str, float] = {}
+        self._tool_started: dict[str, float] = {}  # tool response id -> its response.created time
+        self._timed_out: set[str] = set()
+        self._followup_ids: set[str] = set()
+        self._followup_pending: dict | None = None  # sent follow-up response.create, until response.created
+        self._followup_seq = 0
+        self._followup_tool_choice = True  # False once the API rejected per-response tool_choice
+        self._fco_seq = 0
+        self._rounds_turn = -1
+        self._rounds = 0
 
     # ---------- helpers ----------
     def _now(self) -> float:
@@ -143,6 +166,7 @@ class SessionRelay:
 
     # ---------- upstream setup with fallback chain ----------
     def _attempts(self) -> list[tuple[str, bool]]:
+        """(mode, reasoning) per connection. Tools are dropped inside a connection (see _try_open)."""
         has_reasoning = bool(self.settings.reasoning_effort)
         chain: list[tuple[str, bool]] = []
         if self.requested_mode == "voice":
@@ -156,22 +180,38 @@ class SessionRelay:
                 chain.append(("text", False))
         return chain
 
-    async def _try_open(self, mode: str, reasoning: bool) -> Upstream | None:
+    def _want_tools(self) -> bool:
+        return self.settings.director_enabled and bool(tools_mod.TOOLS)
+
+    async def _setup(self, up: Upstream, mode: str, reasoning: bool, tools: bool) -> bool:
+        update = rt.build_session_update(self.case, self.settings, mode, include_reasoning=reasoning,
+                                         tools=tools_mod.schemas() if tools else None,
+                                         instructions=self._base_prompt)
+        await up.send(json.dumps(update))
+        return await asyncio.wait_for(self._await_session_updated(up), SETUP_TIMEOUT_SECONDS)
+
+    async def _try_open(self, mode: str, reasoning: bool) -> tuple[Upstream, bool] | None:
+        """(upstream, tools_on) or None. If the update with tools is rejected, retry once on the same
+        connection without tools (kill-switch rung) before giving up on this connection."""
         try:
             up = await self.connect(rt.realtime_url(self.settings.realtime_model), rt.auth_headers(self.settings.openai_api_key))
         except Exception as exc:
             log.warning("upstream connect failed (%s, reasoning=%s): %s", mode, reasoning, type(exc).__name__)
             return None
-        try:
-            await up.send(json.dumps(rt.build_session_update(self.case, self.settings, mode, include_reasoning=reasoning)))
-            ok = await asyncio.wait_for(self._await_session_updated(up), SETUP_TIMEOUT_SECONDS)
-        except Exception as exc:
-            log.warning("upstream setup failed (%s, reasoning=%s): %s", mode, reasoning, type(exc).__name__)
-            ok = False
-        if not ok:
-            await self._close_upstream(up)
-            return None
-        return up
+        tries = [True, False] if self._want_tools() else [False]
+        for tools in tries:
+            try:
+                ok = await self._setup(up, mode, reasoning, tools)
+            except Exception as exc:
+                log.warning("upstream setup failed (%s, reasoning=%s, tools=%s): %s", mode, reasoning, tools,
+                            type(exc).__name__)
+                break  # connection-level failure: a retry on this socket will not help
+            if ok:
+                return up, tools
+            if tools:
+                log.warning("session.update with tools rejected (%s, reasoning=%s); retrying without tools", mode, reasoning)
+        await self._close_upstream(up)
+        return None
 
     async def _await_session_updated(self, up: Upstream) -> bool:
         while True:
@@ -191,11 +231,14 @@ class SessionRelay:
             log.warning("upstream not configured (OPENAI_API_KEY / REALTIME_MODEL missing)")
             return False
         for mode, reasoning in self._attempts():
-            up = await self._try_open(mode, reasoning)
-            if up is not None:
+            opened = await self._try_open(mode, reasoning)
+            if opened is not None:
+                up, tools = opened
                 self.upstream = up
                 self.mode = mode
-                log.info("session %s upstream ready mode=%s reasoning=%s", self.session_id, mode, reasoning and bool(self.settings.reasoning_effort))
+                self._tools_on = tools
+                log.info("session %s upstream ready mode=%s reasoning=%s tools=%s", self.session_id, mode,
+                         reasoning and bool(self.settings.reasoning_effort), tools)
                 return True
         return False
 
@@ -284,6 +327,7 @@ class SessionRelay:
                 await self._send(error_msg("bad_message", "text too long"))
                 return
             self._last_input = self._now()
+            self._epoch += 1
             self.latency.start_turn("text")
             log.info("session %s text.send chars=%d", self.session_id, len(text))
             if await self._up_send(rt.encode_user_text(text.strip())):
@@ -294,6 +338,7 @@ class SessionRelay:
                 await self._send(error_msg("bad_message", "played_ms must be a non-negative number"))
                 return
             self._last_input = self._now()
+            self._epoch += 1
             await self._interrupt(int(played))
         elif t == "session.end":
             self._finish("client")
@@ -334,6 +379,7 @@ class SessionRelay:
                 return  # stale output of a cancelled (barged-in) response
             if k == rt.SPEECH_STARTED:
                 self._last_input = self._now()
+                self._epoch += 1
             elif k == rt.SPEECH_STOPPED:
                 self.latency.start_turn("voice")
             elif k == rt.COMMITTED:
@@ -343,6 +389,15 @@ class SessionRelay:
                 if sig.response_id:
                     self.latency.bind(sig.response_id)
                     self._resp_turn[sig.response_id] = self.latency.turns
+                    self._resp_epoch[sig.response_id] = self._epoch
+                    self._resp_created[sig.response_id] = self._now()
+                    if self._followup_pending is not None:
+                        self._followup_ids.add(sig.response_id)
+                        self._followup_pending = None
+            elif k == rt.TOOL_CALL_STARTED:
+                rid = sig.response_id
+                if rid and rid not in self._tool_started:
+                    self._tool_started[rid] = self._resp_created.get(rid, self._now())
             elif k == rt.AUDIO_DELTA:
                 if self._counts_for_turn(sig.response_id):
                     self.latency.mark_audio()
@@ -357,6 +412,8 @@ class SessionRelay:
                 await self._on_response_done(sig)
             elif k == rt.ERROR:
                 if rt.is_benign_error(sig):
+                    return
+                if await self._own_event_error(sig):
                     return
                 log.warning("upstream error code=%s", sig.code)
                 await self._send(error_msg("upstream_error", sig.message or "upstream error"))
@@ -377,6 +434,18 @@ class SessionRelay:
         if not cancelled:
             await self._report_bad_status(sig)
         owns = self.latency.owns(rid, self._resp_turn.keys())
+        self._tool_started.pop(rid, None)
+        timed_out = rid in self._timed_out
+        self._timed_out.discard(rid)
+        created = self._resp_created.pop(rid, None)
+        epoch = self._resp_epoch.pop(rid, None)
+        is_followup = rid in self._followup_ids
+        self._followup_ids.discard(rid)
+        if self._tools_on and (sig.function_calls or timed_out):
+            if await self._on_tool_calls(sig, cancelled, timed_out, is_followup, owns, created, epoch):
+                self._resp_turn.pop(rid, None)
+                self._cancelled.discard(rid)
+                return  # the turn continues in the follow-up response
         turn = self._resp_turn.pop(rid, None) if rid else None
         self._cancelled.discard(rid)
         if owns:
@@ -390,7 +459,7 @@ class SessionRelay:
         if record is None:
             return
         if not record.get("cancelled"):
-            await self._send({"type": "latency", **{k: v for k, v in record.items() if k != "cancelled"}})
+            await self._send({"type": "latency", **{k: record.get(k) for k in LATENCY_CLIENT_KEYS}})
         log.info("session %s turn=%d ttfa_ms=%s ttft_ms=%s cancelled=%s status=%s", self.session_id, record["turn"],
                  record["ttfa_ms"], record["ttft_ms"], record.get("cancelled"), sig.status)
         try:
@@ -412,9 +481,96 @@ class SessionRelay:
         log.warning("session %s response %s code=%s reason=%s", self.session_id, sig.status, sig.code, sig.reason)
         await self._send(error_msg("upstream_error", message[: rt.MAX_ERROR_MESSAGE]))
 
+    # ---------- tool turns (actor + director) ----------
+    async def _on_tool_calls(self, sig: rt.Signal, cancelled: bool, timed_out: bool, is_followup: bool,
+                             owns: bool, created: float | None, epoch: int | None) -> bool:
+        """Answer every function call (no orphans), then maybe send the follow-up reply.
+        Returns True if a follow-up was sent (the student turn stays open for it)."""
+        calls = sig.function_calls
+        tool_ms = round((self._now() - created) * 1000) if created is not None else None
+        if self._rounds_turn != self.latency.turns:
+            self._rounds_turn, self._rounds = self.latency.turns, 0
+        rounds_left = self._rounds < self.settings.max_tool_rounds
+        blocked = ("timeout" if timed_out else "cancelled" if cancelled else
+                   "followup" if is_followup else None if rounds_left else "rounds")
+        if blocked:
+            results = [(c.get("call_id") or "", tools_mod.fail(blocked)) for c in calls]
+        else:
+            results = tools_mod.dispatch(calls, self._tool_ctx)
+        for call_id, res in results:
+            if call_id:
+                self._fco_seq += 1
+                await self._up_send(rt.encode_function_output(call_id, res.output,
+                                                              event_id=f"{FUNCTION_OUTPUT_PREFIX}{self._fco_seq}"))
+            if res.log:  # enum values only, never transcript text
+                log.info("session %s appraise category=%s severity=%s emotion=%s intensity=%s tool_ms=%s",
+                         self.session_id, res.log["category"], res.log["severity"], res.log["emotion"],
+                         res.log["intensity"], tool_ms)
+            elif res.output.get("ok") is False:
+                log.info("session %s tool call not applied: %s tool_ms=%s", self.session_id,
+                         res.output.get("error"), tool_ms)
+        directives = [r.directive for _, r in results if r.directive is not None]
+        directive = max(directives, key=lambda d: d.intensity) if directives else None
+        if directive is not None:
+            await self._send({"type": "patient_state", "emotion": directive.emotion,
+                              "intensity": directive.intensity, "trigger": "appraise"})
+        if owns:
+            self.latency.mark_tool(len(calls), tool_ms)  # counted in this turn's latency record either way
+        if sig.spoke or not owns or not rounds_left:
+            return False  # answered already / stale response / loop guard: no follow-up
+        if cancelled and not timed_out:
+            return False  # barge-in: the student's new turn gets its own response
+        if epoch is not None and epoch != self._epoch:
+            return False  # the student spoke or typed during the tool wait
+        self._rounds += 1
+        instructions = (render_reply_instructions(self._base_prompt, directive.delivery, directive.content_hint)
+                        if directive is not None else None)
+        await self._send_followup(instructions)
+        return True
+
+    async def _send_followup(self, instructions: str | None) -> None:
+        self._followup_seq += 1
+        eid = f"{FOLLOWUP_PREFIX}{self._followup_seq}"
+        tool_choice = "none" if self._followup_tool_choice else None
+        self._followup_pending = {"event_id": eid, "instructions": instructions, "tool_choice": tool_choice}
+        await self._up_send(rt.encode_response_create(instructions, tool_choice, eid))
+
+    async def _own_event_error(self, sig: rt.Signal) -> bool:
+        """Errors caused by our own control events are handled here, never shown to the client.
+        Follow-up rejected: retry without tool_choice (UNVERIFIED field), then bare."""
+        eid = sig.event_id or ""
+        if eid.startswith(FUNCTION_OUTPUT_PREFIX):
+            log.warning("session %s function_call_output rejected: code=%s", self.session_id, sig.code)
+            return True
+        p = self._followup_pending
+        if p is None or (eid and eid != p["event_id"]):
+            return False
+        if p["tool_choice"]:
+            self._followup_tool_choice = False
+            log.warning("session %s follow-up rejected (code=%s); retrying without tool_choice", self.session_id, sig.code)
+            await self._send_followup(p["instructions"])
+            return True
+        if p["instructions"]:
+            log.warning("session %s follow-up rejected (code=%s); retrying without directive", self.session_id, sig.code)
+            await self._send_followup(None)
+            return True
+        self._followup_pending = None
+        return False
+
+    async def _check_tool_timeouts(self, now: float) -> None:
+        limit = self.settings.tool_timeout_ms / 1000
+        for rid, t in list(self._tool_started.items()):
+            if now - t >= limit and rid not in self._timed_out:
+                self._timed_out.add(rid)
+                self._cancelled.add(rid)
+                log.warning("session %s tool response timed out after %d ms; cancelling", self.session_id,
+                            self.settings.tool_timeout_ms)
+                await self._up_send(rt.encode_response_cancel(rid))
+
     # ---------- caps ----------
     async def _watchdog(self) -> None:
-        tick = max(0.05, min(0.5, self.settings.idle_timeout_seconds / 4, self.settings.max_session_seconds / 4))
+        tick = max(0.05, min(0.5, self.settings.idle_timeout_seconds / 4, self.settings.max_session_seconds / 4,
+                             self.settings.tool_timeout_ms / 4000))
         while self._end_reason is None:
             await asyncio.sleep(tick)
             now = self._now()
@@ -422,3 +578,5 @@ class SessionRelay:
                 self._finish("timeout")
             elif now - self._last_input >= self.settings.idle_timeout_seconds:
                 self._finish("idle")
+            else:
+                await self._check_tool_timeouts(now)
