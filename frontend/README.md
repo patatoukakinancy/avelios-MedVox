@@ -28,6 +28,63 @@ Use `?transport=mock` for UI work.
   that the transcript replaces in place. Unfilled lines are dropped at the end of the session, or
   after 20 s when the student speaks again.
 
+## Animated patient (voice mode)
+
+- In a voice consultation the patient is animated in the browser, with lip-sync, facial
+  expressions and body language. No API key, no per-minute cost, no extra OpenAI calls.
+- Each patient is one 2D drawing, animated on a canvas (`avatar/puppet2d/`). Lip-sync is
+  [HeadAudio](https://github.com/met4citizen/HeadAudio) (MIT), `avatar/lipSync.ts`.
+- The patient's voice is still played by `audio/audioPlayer.ts`. With an avatar it is held back by
+  0.1 s so that the mouth is not late; `interrupt.played_ms` allows for this.
+- Body language comes from the patient's own words (`avatar/cues.ts`, plain rules). A gesture
+  towards the body is a clinical sign: it is made only for "my chest / jaw / arm / knee / tummy"
+  in a sentence with no negation. A hand moves only to the chest and jaw, and only when those
+  drawings exist; otherwise the face and gaze react. Timing is estimated at 15 characters per
+  second (`avatar/behaviour.ts`).
+- When the student talks over the patient, the body language stops with the voice: the avatar
+  is told by the same `speech.started` handling, not by the microphone level.
+- `avatar/profiles.ts` sets each patient's drawings and manner. It reaches the browser: visible
+  behaviour only, never a clinical fact.
+- If a patient's drawing is missing, the earlier simple drawing is shown and the consultation
+  works as before.
+
+### Drawings
+
+The six drawings are in `public/avatars/` and committed, so a checkout has everything the
+patients need. Anything in that folder is served to the browser and copied into the build, so
+keep nothing else there. Git ignores any other file in it.
+
+| File (`<name>` = robert or margaret) | What it is |
+|---|---|
+| `<name>_base.png` | required: mouth closed, eyes open |
+| `<name>_hand_chest.png` | optional: right hand on the chest |
+| `<name>_hand_jaw.png` | optional: right hand on the side of the jaw |
+
+- **Margaret's drawings show an invented person. Robert's show a real person**, and are published
+  here on the team's confirmation that the person agreed to it, with the fictional medical history
+  of the case. If that agreement is withdrawn, deleting the files is not enough: they stay in the
+  git history, which then has to be rewritten, and copies may already exist elsewhere.
+- The drawings are 896 x 1200, facing forward, with the mouth closed and the eyes open. Talking,
+  blinking, eyebrows, smile and head movement are all made from that one drawing: the lips part,
+  the jaw drops, and the inside of the mouth is drawn by the code.
+- A hand drawing is the base drawing with only the arm moved, aligned to within a few pixels. Only
+  the arm's area is used (`hands` in `faces.ts`), with a soft join. The change of pose is a quick
+  fade, not a moving arm.
+- Where the face is in each drawing is written in `avatar/puppet2d/faces.ts`: a new patient or a
+  different drawing needs its own entry, measured on that drawing.
+- A drawing must not show signs of illness: the student could read them as clinical facts.
+- Use a real face only with that person's consent, which must cover any upload to the tool that
+  makes the drawing, the demo, the fictional medical history and, for a committed drawing,
+  permanent publication in this public repository. A drawing that can be recognised counts.
+  Never use a patient or a public figure. Remove brand logos.
+
+### Trying it without cost
+
+With `?transport=mock`, choose "Type instead": the mock repeats what you type as the patient's
+words, so `My dad had a heart attack.` makes the patient look worried. With the microphone on,
+your own speech is played back and drives the lip-sync. A test that reads pixels from the
+patient's canvas slows the page badly; the app never does.
+
 ## History-taking feedback (`POST /evaluate`)
 
 - Requested once when a consultation with at least 3 questions ends (`Debrief.tsx`); "Try again"
@@ -43,6 +100,18 @@ Use `?transport=mock` for UI work.
 - The default is `DEFAULT_TRANSPORT` in `src/session/selectTransport.ts`.
 
 In dev builds, every server message is logged with `console.debug` (enable "Verbose" in the browser console).
+
+## On another computer
+
+1. Node.js 20.19 or later in the 20 line, or 22.12 or later. Python 3.11 or later for the backend.
+2. `git checkout frontend` and `git pull` (the avatar work may not be on `main` yet).
+3. In `frontend/`: `npm ci`.
+4. Set up and start the backend as in `../backend/README.md`. It is needed even for the mock, for
+   the patient list. Its `.env` holds the API key: set it up on that computer, never through git.
+5. In `frontend/`: `npm run dev`, then open the printed address in Chrome or Edge, with
+   `?transport=mock` first. Both patients should appear as drawings and move.
+6. Run both servers on the computer you speak to, and open the page as `localhost`: over plain
+   `http://` to another machine the browser does not give access to the microphone.
 
 ## Commands
 

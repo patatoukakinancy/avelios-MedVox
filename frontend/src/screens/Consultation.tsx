@@ -126,7 +126,14 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
       )}
 
       {showCall ? (
-        <CallStage voice={session.voice} live={ready} sex={card.sex} hint={emptyHint} />
+        <CallStage
+          voice={session.voice}
+          patientId={patient.patient_id}
+          transcript={session.transcript}
+          live={ready}
+          sex={card.sex}
+          hint={emptyHint}
+        />
       ) : (
         <ol className="transcript" aria-live="polite" ref={transcriptRef} onScroll={handleScroll}>
           {emptyHint && <li className="empty">{emptyHint}</li>}
