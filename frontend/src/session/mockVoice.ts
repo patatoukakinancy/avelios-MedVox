@@ -1,6 +1,7 @@
 // Fake voice-mode server: detects speech by volume and plays your own words back.
+// A typed question gets a short tone as its spoken reply.
 // A rough stand-in for the backend's speech detection, for local testing only.
-import { pcm16Base64ToFloat } from '../audio/pcm'
+import { floatToPcm16Base64, pcm16Base64ToFloat, SAMPLE_RATE } from '../audio/pcm'
 import type { PatientSummary, ServerMessage } from '../protocol'
 import type { SessionEvent, Transport } from './transport'
 
@@ -14,6 +15,25 @@ const MAX_CHUNKS = 375 // about 15 s
 function rms(base64: string) {
   const samples = pcm16Base64ToFloat(base64)
   return Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / (samples.length || 1))
+}
+
+// The spoken reply to a typed question: 1.5 s of a soft, wavering tone in 40 ms chunks.
+let toneChunks: string[] | null = null
+function typedReplyAudio() {
+  if (toneChunks) return toneChunks
+  const seconds = 1.5
+  const samples = new Float32Array(SAMPLE_RATE * seconds)
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / SAMPLE_RATE
+    const envelope = Math.sin((Math.PI * t) / seconds) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 3 * t))
+    samples[i] = 0.15 * envelope * Math.sin(2 * Math.PI * 220 * t)
+  }
+  const chunk = SAMPLE_RATE * 0.04
+  toneChunks = []
+  for (let start = 0; start < samples.length; start += chunk) {
+    toneChunks.push(floatToPcm16Base64(samples.subarray(start, start + chunk)))
+  }
+  return toneChunks
 }
 
 export function openMockVoiceTransport(
@@ -59,6 +79,21 @@ export function openMockVoiceTransport(
     emit({ type: 'transcript.delta', role: 'patient', item_id, text }, 100)
     chunks.forEach((audio, i) => emit({ type: 'audio.delta', audio }, 100 + i * 10))
     emit({ type: 'transcript.final', role: 'patient', item_id, text }, 100 + chunks.length * 10)
+    const silence_ms = SILENCE_CHUNKS * 40
+    emit({ type: 'latency', turn: turns, ttfa_ms: 100, ttft_ms: 100, vad_silence_ms: silence_ms }, 100 + chunks.length * 10)
+  }
+
+  function replyToText(question: string) {
+    turns += 1
+    emit({ type: 'transcript.final', role: 'user', item_id: `user_${turns}`, text: question })
+    const item_id = `patient_${turns}`
+    const text = '[mock reply] Answering your typed question.'
+    const chunks = typedReplyAudio()
+    emit({ type: 'transcript.delta', role: 'patient', item_id, text }, 300)
+    chunks.forEach((audio, i) => emit({ type: 'audio.delta', audio }, 300 + i * 10))
+    const end = 300 + chunks.length * 10
+    emit({ type: 'transcript.final', role: 'patient', item_id, text }, end)
+    emit({ type: 'latency', turn: turns, ttfa_ms: 300, ttft_ms: 300, vad_silence_ms: null }, end)
   }
 
   function listen(audio: string) {
@@ -87,6 +122,7 @@ export function openMockVoiceTransport(
     send(message) {
       if (ended) return
       if (message.type === 'audio.append') listen(message.audio)
+      if (message.type === 'text.send') replyToText(message.text)
       if (message.type === 'session.end') {
         ended = true
         clearTimers()

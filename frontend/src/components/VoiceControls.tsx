@@ -3,9 +3,11 @@ import type { useVoice } from '../session/useVoice'
 interface Props {
   voice: ReturnType<typeof useVoice>
   ready: boolean
+  // Switches to typing, for example in a noisy room.
+  onTypeInstead: () => void
 }
 
-export function VoiceControls({ voice, ready }: Props) {
+export function VoiceControls({ voice, ready, onTypeInstead }: Props) {
   const { micState, micError, patientSpeaking, startMic, turnMicOff } = voice
   const status = patientSpeaking
     ? 'Patient is speaking'
@@ -22,6 +24,9 @@ export function VoiceControls({ voice, ready }: Props) {
           disabled={!ready || micState === 'starting'}
         >
           {micState === 'on' ? 'Turn microphone off' : 'Turn microphone on'}
+        </button>
+        <button type="button" className="secondary" onClick={onTypeInstead} disabled={!ready}>
+          Type instead
         </button>
         <span className="muted" role="status">
           {status}
