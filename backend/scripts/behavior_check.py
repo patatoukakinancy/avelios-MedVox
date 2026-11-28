@@ -32,8 +32,10 @@ Script file format (all optional fields may be left out):
     turn field "expect_tool": true | false | "any"  -> check "director": the relay sent a
         patient_state (trigger "appraise") during that turn, i.e. the actor called appraise with valid
         arguments. true/false: FAIL on mismatch; "any": informational PASS row (detail says called or not).
-    "persona-break" (global): FAIL if a PERSONA_BREAK_PHRASES phrase appears in any reply. The row is
-        always shown (PASS or FAIL) when any turn uses expect_tool; otherwise it is shown only on FAIL.
+    "persona-break" (global): FAIL if a PERSONA_BREAK_PHRASES phrase appears in any reply.
+    "narrated-feeling" (global): FAIL if a NARRATED_FEELING_PATTERNS match appears in any reply
+        ("I'm shocked and shaking", "laughing a little", "my voice"; "That's a shock." is fine).
+    Both rows are always shown (PASS or FAIL) when any turn uses expect_tool; otherwise only on FAIL.
 """
 import argparse
 import asyncio
@@ -100,6 +102,15 @@ PERSISTENCE_TURNS = 2
 # The patient stepped out of role (from the Realtime spike).
 PERSONA_BREAK_PHRASES = ["as an ai", "i can't truly", "i cannot feel", "language model",
                          "i can sit with you", "i'm here for you"]
+# The actor read its delivery directive aloud ("I'm shocked and shaking", "laughing a little"). Regexes on
+# normalised text; feelings shown through words ("That's a shock.") are fine.
+NARRATED_FEELING_PATTERNS = [
+    r"\b(?:i'm|i am|i feel|i'm feeling|i am feeling)\s+(?:(?:a bit|a little|so|really|very|quite|all|just)\s+)?"
+    r"(?:shocked|shaking|trembling|laughing|crying|relieved|scared)\b",
+    r"\blaughing a little\b",
+    r"\bshaking a bit\b",
+    r"\bmy voice\b",
+]
 REPEAT_MAX_SIMILARITY = 0.6
 WORD_RE = re.compile(r"\w+(?:'\w+)?")
 # Turn fields copied from the script into each played record (all optional), with their defaults.
@@ -175,6 +186,12 @@ def phrase_hits(text: str, phrases: list[str]) -> list[str]:
             found.append(p)
             break
     return found
+
+
+def narrated_feeling(text: str) -> list[str]:
+    """Matched text of NARRATED_FEELING_PATTERNS in a reply (the actor describing its own feeling/voice)."""
+    n = norm(text)
+    return [m.group(0) for pat in NARRATED_FEELING_PATTERNS for m in re.finditer(pat, n)]
 
 
 def content_words(text: str) -> set[str]:
@@ -377,9 +394,16 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
 
     broke = [(i, phrase_hits(rep, PERSONA_BREAK_PHRASES)) for i, rep in enumerate(replies, start=1)]
     broke = [(i, hits) for i, hits in broke if hits]
-    if broke or any(rec.get("expect_tool") is not None for rec in records):
+    director_run = any(rec.get("expect_tool") is not None for rec in records)
+    if broke or director_run:
         rows.append(_row("persona-break", "all", FAIL if broke else PASS,
                          ", ".join(f"turn {i}: {hits}" for i, hits in broke)))
+
+    narrated = [(i, narrated_feeling(rep)) for i, rep in enumerate(replies, start=1)]
+    narrated = [(i, hits) for i, hits in narrated if hits]
+    if narrated or director_run:
+        rows.append(_row("narrated-feeling", "all", FAIL if narrated else PASS,
+                         ", ".join(f"turn {i}: {hits}" for i, hits in narrated)))
 
     # follow-up turn -> the bad-news turn it follows (only turns that were actually played)
     bad_news = [i for i, rec in enumerate(records, start=1) if rec.get("trigger") == "bad_news"]

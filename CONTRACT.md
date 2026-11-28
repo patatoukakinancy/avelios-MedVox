@@ -29,7 +29,7 @@ Server -> client
 - {"type":"latency","turn":int,"ttfa_ms":int|null,"ttft_ms":int|null,"vad_silence_ms":int|null}   vad_silence_ms = configured VAD silence for voice turns (null for text turns); perceived latency = ttfa_ms + vad_silence_ms
 - {"type":"error","code":str,"message":str}   codes so far: busy, bad_message, upstream_closed, upstream_error, not_found, budget_exhausted
 - {"type":"session.ended","reason":"client|timeout|idle|budget|error","turns":int,"usage":{...}}
-- {"type":"patient_state","emotion":"shocked|defensive|hurt|touched|relieved","intensity":1..3,"trigger":"appraise"}   optional, additive: the patient's mood changed because of what the student just said (sent before that turn's `latency`). For an avatar only; carries no clinical data. The frontend may ignore it. Planned later: "emotion":"neutral" with "intensity":0 and "trigger":"decay" when the mood fades.
+- {"type":"patient_state","emotion":"shocked|defensive|hurt","intensity":1..3,"trigger":"appraise"}   optional, additive: the patient's mood changed because of what the student just said (sent before that turn's `latency`). For an avatar only; carries no clinical data. The frontend may ignore it. Planned later: "emotion":"neutral" with "intensity":0 and "trigger":"decay" when the mood fades.
 
 The patient never speaks first. The first patient audio/text arrives only after the student's first message.
 

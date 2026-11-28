@@ -82,8 +82,11 @@ def dispatch(calls: list[dict], ctx: ToolContext, registry: dict[str, ToolSpec] 
 # ---------- appraise ----------
 
 APPRAISE_DESCRIPTION = (
-    "Call this BEFORE answering whenever the student says something emotionally heavy, frightening, blaming, "
-    "or unusually kind about your health, life or future. Do not call it for ordinary questions."
+    "Call this BEFORE answering ONLY when the student states or implies something about your death, a serious "
+    "or terminal illness, or a diagnosis or prognosis that frightens you, or when the student blames, lectures, "
+    "insults or hurries you. Do NOT call it for routine questions about symptoms, medicines, smoking, "
+    "allergies, family or lifestyle. Do NOT call it for kind or reassuring words. Do NOT call it for medical "
+    "words you do not know. If unsure, do not call it."
 )
 APPRAISE_PARAMETERS = {
     "type": "object",
@@ -107,8 +110,7 @@ def appraise(args: dict, ctx: ToolContext) -> ToolResult:
     ctx.appraise_count += 1
     d = ctx.director(ctx.persona, category, severity)
     return ToolResult(
-        output={"ok": True, "emotion": d.emotion, "intensity": d.intensity, "delivery": d.delivery,
-                "content_hint": d.content_hint},
+        output=d.actor_output(),  # speech style only; the emotion label never reaches the actor
         directive=d,
         log={"category": category, "severity": severity, "emotion": d.emotion, "intensity": d.intensity},
     )

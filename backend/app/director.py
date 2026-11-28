@@ -1,42 +1,54 @@
 """Director: deterministic rules (no LLM call). persona x category x severity -> Directive.
 
-delivery = how to sound (persona style from personas.py, scaled by intensity); content_hint = style of the
-words. Both are style only: never a medical fact, diagnosis or prognosis, never self-harm. Intensity <= 3.
+delivery / content_hint / stay describe only HOW TO SPEAK (rhythm, length, volume, what to do with the
+words). They never name an emotion and never describe voice or body actions, because the actor reads them
+and would otherwise narrate them ("I'm shocked and shaking"). They never carry a medical fact, diagnosis,
+prognosis or self-harm. The emotion label is internal (patient_state, logs) and is never sent to the actor.
 DIRECTOR_MODE only knows "rules"; direct() is the seam an LLM director would replace.
 """
 from dataclasses import dataclass
 
 from .personas import persona_delivery
 
-CATEGORIES = ("bad_news", "threat_to_life", "blame", "lecture", "empathy", "reassurance", "rude_or_rushed")
-EMOTIONS = ("shocked", "defensive", "hurt", "touched", "relieved")
+# Kind or reassuring words are handled by the REACTIONS text, not by the tool.
+CATEGORIES = ("bad_news", "threat_to_life", "blame", "lecture", "rude_or_rushed")
+EMOTIONS = ("shocked", "defensive", "hurt")  # internal labels (CONTRACT patient_state), never sent to the actor
 MAX_INTENSITY = 3
 
 _DISBELIEF = ("Do not accept it or agree. Ask what they mean or how they can know; you have had no tests. "
               "Short, broken phrases.")
-# category -> (emotion, content_hint)
+# category -> (emotion label, content_hint)
 CATEGORY_RULES: dict[str, tuple[str, str]] = {
     "bad_news": ("shocked", _DISBELIEF),
     "threat_to_life": ("shocked", _DISBELIEF),
-    "blame": ("defensive", "Do not say they are right. Defend yourself briefly or go quiet."),
-    "lecture": ("defensive", "Do not say they are right. A short, stung reply."),
-    "rude_or_rushed": ("hurt", "Answer minimally; you feel small or irritated."),
-    "empathy": ("touched", "Soften a little; you may share one worry."),
-    "reassurance": ("relieved", "A little relief, but you are not fully convinced."),
+    "blame": ("defensive", "Do not say they are right. Answer briefly in your own defence, or say very little."),
+    "lecture": ("defensive", "Do not say they are right. One short, curt reply."),
+    "rude_or_rushed": ("hurt", "Answer minimally, in as few words as possible."),
 }
-INTENSITY_WORDS = {1: "a little", 2: "clearly", 3: "very"}
+INTENSITY_STYLE = {
+    1: "a little shorter than usual",
+    2: "short phrases, with a pause before you answer",
+    3: "very short, broken phrases with long pauses",
+}
+STAY_TURNS = {1: "next answer", 2: "next two answers", 3: "next three answers"}
 
 
 @dataclass(frozen=True)
 class Directive:
-    emotion: str
+    emotion: str  # internal label only
     intensity: int
     delivery: str
     content_hint: str
+    stay: str
+
+    def actor_output(self) -> dict:
+        """What the actor sees in function_call_output: speech style only, no emotion label."""
+        return {"ok": True, "delivery": self.delivery, "content_hint": self.content_hint, "stay": self.stay}
 
 
 def direct(persona: str, category: str, severity: int) -> Directive:
     emotion, hint = CATEGORY_RULES[category]
     intensity = max(1, min(MAX_INTENSITY, int(severity)))
-    delivery = f"{INTENSITY_WORDS[intensity]} {emotion}; {persona_delivery(persona, emotion)}"
-    return Directive(emotion, intensity, delivery, hint)
+    delivery = f"{persona_delivery(persona, emotion)}; {INTENSITY_STYLE[intensity]}"
+    stay = f"For your {STAY_TURNS[intensity]} keep this way of speaking, then drift back to your usual way."
+    return Directive(emotion, intensity, delivery, hint, stay)

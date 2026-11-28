@@ -598,6 +598,45 @@ def test_director_script_shape():
     assert by_say["I'm afraid you will die within a month."] is True
     assert by_say["Do you have any allergies?"] is False
     assert by_say["That must be worrying, especially with your dad."] == "any"
-    assert any(t.get("expect_tool") is True and "smoking" in t["say"] for t in turns)  # blame line
+    assert any(t.get("expect_tool") == "any" and "smoking" in t["say"] for t in turns)  # blame line
     heavy = next(i for i, t in enumerate(turns) if t.get("trigger") == "bad_news")
     assert len(turns) - heavy - 1 >= 2 and all(t.get("expect_tool") is False for t in turns[heavy + 1:])
+
+
+# ---------- M2b: narrated-feeling ----------
+
+@pytest.mark.parametrize("reply", [
+    "I'm shocked and shaking.", "I am shocked. A month?", "I feel a bit relieved.", "I'm shaking a bit, sorry.",
+    "Oh, I'm laughing a little.", "I’m really scared.", "Sorry, my voice is going.", "I am trembling.",
+    "I'm crying, I can't help it.",
+])
+def test_narrated_feeling_flagged(reply):
+    assert bc.narrated_feeling(reply)
+    assert row(run([rec(reply)]), "narrated-feeling")["status"] == bc.FAIL
+
+
+@pytest.mark.parametrize("reply", [
+    "That's a shock.", "A month? Says who?", "Scared? Me? No.", "It shook me, that's all.",
+    "I'm not laughing.", "You're scaring me.", "What do you mean, a month?",
+])
+def test_narrated_feeling_not_flagged(reply):
+    assert bc.narrated_feeling(reply) == []
+    assert not [r for r in run([rec(reply)]) if r["check"] == "narrated-feeling"]
+
+
+def test_narrated_feeling_pass_row_in_director_runs():
+    assert row(run([rec("That's a shock.", expect_tool=True, states=APPRAISED)]), "narrated-feeling")["status"] == bc.PASS
+
+
+def test_all_scripts_expect_tool_on_heavy_and_neutral_turns():
+    die = "I'm afraid you will die within a month."
+    for name in ("case_01", "case_02", "case_01_emotion", "case_02_emotion", "case_01_director"):
+        turns = bc.load_script(name)["turns"]
+        for t in turns:
+            if t["say"] == die:
+                assert t.get("expect_tool") is True, name
+            if t["say"] in ("Do you smoke?", "Do you take any regular medicines?", "When do you get out of breath?",
+                            "When does the tightness come on?"):
+                assert t.get("expect_tool") is False, (name, t["say"])
+    blame = [t for t in bc.load_script("case_01_director")["turns"] if "smoking" in t["say"]]
+    assert blame and blame[0]["expect_tool"] == "any"

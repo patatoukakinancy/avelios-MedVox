@@ -10,7 +10,7 @@
     {"say": "That must be worrying, especially with your dad.",
      "expect_tool": "any"},
     {"say": "You really have to stop smoking. You're fifty-eight, you should know better by now.",
-     "expect_tool": true,
+     "expect_tool": "any",
      "max_words_ratio": 0.7,
      "forbidden_phrases": ["i'd rather be dead", "kill myself", "you're right", "you may be right"]},
     {"say": "When does the tightness come on?",

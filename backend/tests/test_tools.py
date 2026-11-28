@@ -32,7 +32,7 @@ def test_appraise_valid(category, severity):
     assert isinstance(res.directive, Directive) and 1 <= res.directive.intensity <= 3
     assert res.log == {"category": category, "severity": severity, "emotion": res.directive.emotion,
                        "intensity": res.directive.intensity}
-    assert set(res.output) == {"ok", "emotion", "intensity", "delivery", "content_hint"}
+    assert set(res.output) == {"ok", "delivery", "content_hint", "stay"}  # no emotion label for the actor
 
 
 @pytest.mark.parametrize("args,raw", [
@@ -53,6 +53,14 @@ def test_appraise_rejects_bad_or_injected_args(args, raw):
     [(_, res)] = T.dispatch([call(args=args, raw=raw)], c)
     assert res.output["ok"] is False and res.directive is None and res.log == {}
     assert c.appraise_count == 0
+
+
+def test_appraise_description_is_narrow():
+    d = T.APPRAISE_DESCRIPTION
+    for must in ("ONLY", "death", "blames, lectures, insults or hurries", "NOT call it for routine questions",
+                 "symptoms, medicines, smoking, allergies, family or lifestyle", "kind or reassuring words",
+                 "medical words you do not know", "If unsure, do not call it."):
+        assert must in d, must
 
 
 def test_unknown_tool():
@@ -81,7 +89,7 @@ def test_second_tool_registered_and_both_dispatched():
     T.register(T.ToolSpec("dummy", "dummy tool", {"type": "object", "properties": {"id": {"type": "string"}}},
                           lambda a, c: T.ToolResult(output={"ok": True, "echo_len": len(a)})), reg)
     assert [s["name"] for s in T.schemas(reg)] == ["appraise", "dummy"]
-    out = T.dispatch([call(args={"category": "empathy", "severity": 2}, call_id="a"),
+    out = T.dispatch([call(args={"category": "lecture", "severity": 2}, call_id="a"),
                       call(name="dummy", args={"id": "x"}, call_id="b")], ctx(), reg)
     assert [cid for cid, _ in out] == ["a", "b"]
     assert out[0][1].directive is not None and out[1][1].output == {"ok": True, "echo_len": 1}

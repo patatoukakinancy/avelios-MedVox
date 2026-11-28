@@ -1,19 +1,18 @@
 """Persona presets: the single table of how each patient type shows emotion.
 
 reaction_line: one extra line under REACTIONS in the system prompt (prompt.py).
-delivery: emotion -> how the voice sounds when the director directs a reply (director.py).
-Style only: never a medical fact, diagnosis or prognosis.
+delivery: emotion label -> how to speak when the director directs a reply (director.py).
+Speech style only (rhythm, length, volume, what to do with the words): no emotion names, no voice or body
+actions, never a medical fact, diagnosis or prognosis.
 """
 
 PERSONAS: dict[str, dict] = {
     "stoic_downplayer": {
         "reaction_line": "You show little. Under shock you go quiet and dry, then ask one real question.",
         "delivery": {
-            "shocked": "goes quiet and flat, long pause first, low voice, very few words",
-            "defensive": "dry and clipped, a touch gruff",
-            "hurt": "short and flat, withdraws",
-            "touched": "gruff but softer, a little slower, almost admits a worry",
-            "relieved": "a dry breath out, still guarded",
+            "shocked": "quiet, flat and slow, a long pause first, very few words",
+            "defensive": "dry and clipped, short plain words",
+            "hurt": "short and flat, then say nothing more",
         },
     },
     "anxious_talker": {
@@ -22,21 +21,17 @@ PERSONAS: dict[str, dict] = {
             "still within two sentences."
         ),
         "delivery": {
-            "shocked": "breathless and wobbly, faster at first then trailing off",
-            "defensive": "flustered and apologetic, voice rising",
+            "shocked": "rushed words at first, then trailing off mid-phrase, repeating a word",
+            "defensive": "quick, apologetic words, pitch going up",
             "hurt": "small and quiet, apologising",
-            "touched": "warm, a little teary, grateful",
-            "relieved": "a shaky laugh, words tumbling out",
         },
     },
     "generic": {
         "reaction_line": "",  # no persona line
         "delivery": {
-            "shocked": "voice unsteady, slow, with hesitations",
-            "defensive": "clipped and tense",
-            "hurt": "quieter, flat, a little withdrawn",
-            "touched": "softer and warmer, slower",
-            "relieved": "a breath out, a little lighter",
+            "shocked": "slow and quiet, with pauses and broken phrases",
+            "defensive": "clipped and short",
+            "hurt": "quiet and flat, few words",
         },
     },
 }

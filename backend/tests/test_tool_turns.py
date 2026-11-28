@@ -149,7 +149,7 @@ def test_tool_turn_text(harness):
     assert patient == ["A month? What do you mean?"]
     _no_leak(msgs)
     [out] = outputs(harness)
-    assert out["ok"] is True and out["call_id"] == "call_1" and out["emotion"] == "shocked"
+    assert out["ok"] is True and out["call_id"] == "call_1" and set(out) == {"ok", "delivery", "content_hint", "stay", "call_id"}
     creates = sent(harness, "response.create")
     assert len(creates) == 2 and "response" not in creates[0]
     follow = creates[1]["response"]
