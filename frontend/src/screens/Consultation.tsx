@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent, type UIEvent } from 'react'
 import { Avatar } from '../components/Avatar'
 import { CallStage } from '../components/CallStage'
+import { Debrief } from '../components/Debrief'
 import { SessionSummary } from '../components/SessionSummary'
 import { VoiceControls } from '../components/VoiceControls'
 import { formatClock } from '../format'
@@ -82,7 +83,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
   }
 
   return (
-    <main className="consultation">
+    <main className={ended ? 'consultation ended' : 'consultation'}>
       <header>
         <div className="identity">
           <Avatar name={card.display_name} />
@@ -113,12 +114,15 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
       </header>
 
       {ended && (
-        <SessionSummary
-          endedReason={session.endedReason}
-          seconds={elapsed}
-          responseTimes={session.responseTimes}
-          onRestart={onRestart}
-        />
+        <>
+          <SessionSummary
+            endedReason={session.endedReason}
+            seconds={elapsed}
+            responseTimes={session.responseTimes}
+            onRestart={onRestart}
+          />
+          <Debrief patientId={patient.patient_id} transcript={session.transcript} />
+        </>
       )}
 
       {showCall ? (

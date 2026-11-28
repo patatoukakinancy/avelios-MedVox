@@ -34,6 +34,28 @@ The patient never speaks first. The first patient audio/text arrives only after 
 
 Only one session can be active at a time. Max session length is set by the backend.
 
+## POST /evaluate  (shape agreed; backend not implemented yet)
+Sent by the frontend after a consultation. Stateless: the backend stores nothing.
+The model writes no text: it only says which student question covered each checklist item.
+
+Request
+{ "patient_id": str, "transcript": [{"role": "user|patient", "text": str}] }
+- At most 200 lines, at most 2000 characters each. No empty lines and no "…" placeholders.
+- The frontend asks only when the transcript has at least 3 "user" lines.
+
+Response 200
+{ "patient_id": str, "items": [{"item_id": str, "section": str, "label": str, "critical": bool, "turn": int|null}] }
+- All rubric items are returned. `turn` = 0-based index in the request `transcript` of the "user" line that covered the item, or null if it was missed.
+- The backend accepts from the model only known item_ids and indexes of "user" lines; anything else becomes null.
+- section: presenting_complaint, associated_symptom, pertinent_negative, past_medical_history, medication, allergy, family_history, social_history, ideas_concerns_expectations
+- The rubric is one file, backend/rubric.json, with general history-taking items, the same for every patient. Labels describe what to ask and hold no patient information.
+- The model name comes from EVAL_MODEL; if it is unset the result is evaluation_failed.
+
+Errors: { "error": {"code": str, "message": str} }
+- 400 bad_request (also instead of FastAPI's default 422), 404 not_found (unknown patient_id), 502 evaluation_failed
+- A 404 or 405 without an "error" body means the route does not exist; the frontend then leaves the debrief out.
+
+The frontend derives the score, the missed items and the history (the student's question plus the patient lines that follow it, quoted verbatim) from this response.
+
 ## Planned (shapes to be agreed before implementation)
-- POST /evaluate        -> structured history + rubric checklist
 - POST /generate-case   -> new patient JSON from a clinical vignette

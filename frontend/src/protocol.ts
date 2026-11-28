@@ -19,6 +19,26 @@ export type Role = 'user' | 'patient'
 
 export type SessionMode = 'voice' | 'text'
 
+// POST /evaluate
+export interface TranscriptLine {
+  role: Role
+  text: string
+}
+
+export interface EvaluationItem {
+  item_id: string
+  section: string
+  label: string
+  critical: boolean
+  // Index in the sent transcript of the question that covered the item; null if missed.
+  turn: number | null
+}
+
+export interface Evaluation {
+  patient_id: string
+  items: EvaluationItem[]
+}
+
 export type ClientMessage =
   | { type: 'audio.append'; audio: string }
   | { type: 'text.send'; text: string }

@@ -254,6 +254,17 @@ input:focus-visible {
   font-size: 1.3rem;
 }
 
+/* After the session the page scrolls: summary, feedback, then the transcript. */
+.consultation.ended {
+  height: auto;
+  min-height: 100dvh;
+}
+
+.consultation.ended .transcript {
+  flex: none;
+  max-height: 60vh;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -310,6 +321,92 @@ input:focus-visible {
 
 .stats dd.slow {
   color: #85530a;
+}
+
+/* History-taking feedback */
+
+.debrief {
+  margin-top: 16px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.debrief h3 {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+}
+
+.score {
+  margin: 8px 0 0;
+}
+
+.score strong {
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.debrief-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist li {
+  display: flex;
+  gap: 10px;
+}
+
+.checklist li > span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.checklist.missed li > span {
+  color: var(--danger);
+}
+
+.checklist .badge {
+  margin-left: 8px;
+}
+
+.debrief details {
+  margin-top: 14px;
+}
+
+.debrief summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.history {
+  margin: 0;
+}
+
+.history > div {
+  margin-bottom: 10px;
+}
+
+.history dt {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.history dd {
+  margin: 0;
 }
 
 .transcript {

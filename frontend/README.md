@@ -28,6 +28,14 @@ Use `?transport=mock` for UI work.
   that the transcript replaces in place. Unfilled lines are dropped at the end of the session, or
   after 20 s when the student speaks again.
 
+## History-taking feedback (`POST /evaluate`)
+
+- Requested once when a consultation with at least 3 questions ends (`Debrief.tsx`); "Try again"
+  after a failure. It shows the covered and missed checklist items and a history made only of
+  quotes from the transcript.
+- With `?transport=mock` there is no request: a `[mock]` result is shown.
+- While the backend has no `/evaluate` route (404/405 without an `error` body), the section is hidden.
+
 ## Mock or real consultation
 
 - `http://localhost:5173/` connects to the backend (`/ws/session`).
