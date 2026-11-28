@@ -2,6 +2,7 @@
 
 ## Rule
 Frontend only ever sees `public_card`. Hidden clinical facts never leave the backend.
+One exception: the `epilogue` message (see WebSocket), sent only once the consultation is over. Only the content of that message may leave.
 
 ## public_card
 { "display_name": str, "age": int, "sex": "female|male", "setting": str, "presenting_complaint": str, "difficulty": "easy|medium|hard", "estimated_minutes": int }
@@ -29,6 +30,7 @@ Server -> client
 - {"type":"latency","turn":int,"ttfa_ms":int|null,"ttft_ms":int|null,"vad_silence_ms":int|null}   vad_silence_ms = configured VAD silence for voice turns (null for text turns); perceived latency = ttfa_ms + vad_silence_ms
 - {"type":"error","code":str,"message":str}   codes so far: busy, bad_message, upstream_closed, upstream_error, not_found, budget_exhausted
 - {"type":"session.ended","reason":"client|timeout|idle|budget|error","turns":int,"usage":{...}}
+- {"type":"epilogue","outcome":"missed|caught","text":str,"takeaway":str,"audio":str|null,"audio_mime":"audio/mpeg|audio/wav"}   (backend not implemented yet) optional, additive: a voicemail from the patient a few days later. Sent at most once, immediately BEFORE `session.ended` (the frontend closes the socket on `session.ended`), and it may not be sent at all. `outcome` "missed" = a key hidden detail did not come out. `text` = what the patient says; `takeaway` = why it mattered. `audio` = the whole MP3 or WAV file, base64, or null (then only the text is shown). It reveals hidden case information on purpose, so it is never sent while the consultation is running. The frontend may ignore it.
 - {"type":"patient_state","emotion":"shocked|defensive|hurt","intensity":1..3,"trigger":"appraise"}   optional, additive: the patient's mood changed because of what the student just said (sent before that turn's `latency`). For an avatar only; carries no clinical data. The frontend may ignore it. Planned later: "emotion":"neutral" with "intensity":0 and "trigger":"decay" when the mood fades.
 
 Debug-only, additive (sent only when the backend runs with DEBUG_EVENTS=1, which is off by default and never on for the demo, because fact ids are hidden case information; the frontend must ignore them):
@@ -39,7 +41,7 @@ The patient never speaks first. The first patient audio/text arrives only after 
 
 Only one session can be active at a time. Max session length is set by the backend.
 
-## POST /evaluate  (shape agreed; backend not implemented yet)
+## POST /evaluate  (implemented)
 Sent by the frontend after a consultation. Stateless: the backend stores nothing.
 The model writes no text: it only says which student question covered each checklist item.
 
