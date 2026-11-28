@@ -50,17 +50,20 @@ Use `?transport=mock` for UI work.
 
 ### Drawings
 
-Put them in `public/avatars/`. They are not committed, so every computer needs its own copy.
-Anything in that folder is served to the browser and copied into the build, so keep nothing
-else there.
+The six drawings are in `public/avatars/` and committed, so a checkout has everything the
+patients need. Anything in that folder is served to the browser and copied into the build, so
+keep nothing else there. Git ignores any other file in it.
 
-| File | Patient |
+| File (`<name>` = robert or margaret) | What it is |
 |---|---|
-| `robert_base.png` | Robert Hayes, required |
-| `margaret_base.png` | Margaret Collins, required (an invented person) |
-| `<name>_hand_chest.png` | optional, `<name>` = robert or margaret: right hand on the chest |
+| `<name>_base.png` | required: mouth closed, eyes open |
+| `<name>_hand_chest.png` | optional: right hand on the chest |
 | `<name>_hand_jaw.png` | optional: right hand on the side of the jaw |
 
+- **Margaret's drawings show an invented person. Robert's show a real person**, and are published
+  here on the team's confirmation that the person agreed to it, with the fictional medical history
+  of the case. If that agreement is withdrawn, deleting the files is not enough: they stay in the
+  git history, which then has to be rewritten, and copies may already exist elsewhere.
 - The drawings are 896 x 1200, facing forward, with the mouth closed and the eyes open. Talking,
   blinking, eyebrows, smile and head movement are all made from that one drawing: the lips part,
   the jaw drops, and the inside of the mouth is drawn by the code.
@@ -71,8 +74,9 @@ else there.
   different drawing needs its own entry, measured on that drawing.
 - A drawing must not show signs of illness: the student could read them as clinical facts.
 - Use a real face only with that person's consent, which must cover any upload to the tool that
-  makes the drawing, the demo, and the fictional medical history. A drawing that can be
-  recognised counts. Never use a patient or a public figure. Remove brand logos.
+  makes the drawing, the demo, the fictional medical history and, for a committed drawing,
+  permanent publication in this public repository. A drawing that can be recognised counts.
+  Never use a patient or a public figure. Remove brand logos.
 
 ### Trying it without cost
 
@@ -96,6 +100,18 @@ patient's canvas slows the page badly; the app never does.
 - The default is `DEFAULT_TRANSPORT` in `src/session/selectTransport.ts`.
 
 In dev builds, every server message is logged with `console.debug` (enable "Verbose" in the browser console).
+
+## On another computer
+
+1. Node.js 20.19 or later in the 20 line, or 22.12 or later. Python 3.11 or later for the backend.
+2. `git checkout frontend` and `git pull` (the avatar work may not be on `main` yet).
+3. In `frontend/`: `npm ci`.
+4. Set up and start the backend as in `../backend/README.md`. It is needed even for the mock, for
+   the patient list. Its `.env` holds the API key: set it up on that computer, never through git.
+5. In `frontend/`: `npm run dev`, then open the printed address in Chrome or Edge, with
+   `?transport=mock` first. Both patients should appear as drawings and move.
+6. Run both servers on the computer you speak to, and open the page as `localhost`: over plain
+   `http://` to another machine the browser does not give access to the microphone.
 
 ## Commands
 

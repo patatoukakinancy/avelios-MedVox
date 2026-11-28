@@ -23,10 +23,13 @@ dist-ssr
 *.sln
 *.sw?
 
-# Patient drawings, and any photo or 3D model they were made from. Not committed: they can
-# show a real face (see README, "Animated patient"). Keep the .glb line: old models may
-# still be on someone's computer.
-public/avatars/*.glb
-public/avatars/*.jpg
-public/avatars/*.jpeg
-public/avatars/*.png
+# public/avatars/ is served to the browser. Only the six patient drawings are committed. Anything
+# else put there (a photo, a 3D model, a new drawing) stays out of git, because it could show a
+# real face. A new drawing needs its own line here, and a decision to publish it.
+public/avatars/*
+!public/avatars/robert_base.png
+!public/avatars/robert_hand_chest.png
+!public/avatars/robert_hand_jaw.png
+!public/avatars/margaret_base.png
+!public/avatars/margaret_hand_chest.png
+!public/avatars/margaret_hand_jaw.png
