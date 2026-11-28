@@ -5,7 +5,7 @@ import { BODY_CUES, cuesFor, type Cue } from './cues'
 import { nod, perform, registerGestures, release } from './gestures'
 import type { AvatarProfile } from './profiles'
 import { createTurnTracker } from './turns'
-import type { Head } from './types'
+import type { BehaviourTarget } from './types'
 
 // The text arrives ahead of the voice, so a cue is timed by its position in the reply.
 // A rough speaking rate: raise it if gestures come late.
@@ -20,7 +20,7 @@ interface Input {
 
 export function createBehaviour(profile: AvatarProfile) {
   const track = createTurnTracker()
-  let prepared: Head | null = null
+  let prepared: BehaviourTarget | null = null
   let phase: 'quiet' | 'listening' | 'speaking' = 'quiet'
   let nextNodAt = 0
   let nextEyeContactAt = 0
@@ -46,7 +46,7 @@ export function createBehaviour(profile: AvatarProfile) {
       }
     },
 
-    frame(head: Head, { now, patientSpeaking, studentLevel }: Input) {
+    frame(head: BehaviourTarget, { now, patientSpeaking, studentLevel }: Input) {
       // Real time between frames. TalkingHead's own frame time is capped, so on a slow
       // computer it would fall behind the voice.
       const elapsedMs = lastFrameAt === null ? 0 : now - lastFrameAt

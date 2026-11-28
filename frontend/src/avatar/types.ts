@@ -30,6 +30,19 @@ export interface Head {
   dispose(): void
 }
 
+// What behaviour.ts needs from an avatar. The 2D patient provides only this much.
+export type BehaviourTarget = Pick<
+  Head,
+  | 'stateName'
+  | 'animEmojis'
+  | 'playGesture'
+  | 'stopGesture'
+  | 'speakWithHands'
+  | 'lookAtCamera'
+  | 'lookAhead'
+  | 'makeEyeContact'
+>
+
 export interface LipSyncNode extends AudioWorkletNode {
   // The mouth shape being formed; -1 closes the mouth.
   visemeActive: number

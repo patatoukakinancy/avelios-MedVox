@@ -651,7 +651,7 @@ input:focus-visible {
   text-align: center;
 }
 
-/* The 3D patient: a large video-call tile above the student. */
+/* The animated patient: a large video-call tile above the student. */
 
 .call-stage.with-avatar {
   --orb: 64px;
@@ -691,6 +691,14 @@ input:focus-visible {
 .avatar-canvas {
   position: absolute;
   inset: 0;
+}
+
+/* The 2D patient keeps its shape; its sides fade into the wall behind it. */
+.avatar-drawing {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
 }
 
 .avatar-loading {

@@ -1,6 +1,6 @@
 // How each cue looks. Faces leave the mouth mostly alone, so that lip-sync stays readable.
 import type { CueKind } from './cues'
-import type { Animation, Head } from './types'
+import type { Animation, BehaviourTarget } from './types'
 
 // Where the right hand goes, measured from the right shoulder: x towards the patient's left,
 // y up, z forward. Tune here if an avatar has different proportions.
@@ -58,11 +58,11 @@ const ANIMATIONS: Record<string, Animation> = {
   mv_release: { dt: [20, 400], vs: { handRight: [{ d: 400 }, null] } },
 }
 
-export function registerGestures(head: Head) {
+export function registerGestures(head: BehaviourTarget) {
   Object.assign(head.animEmojis, ANIMATIONS)
 }
 
-export function perform(head: Head, kind: CueKind) {
+export function perform(head: BehaviourTarget, kind: CueKind) {
   // A duration of 0 keeps the timing written above.
   if (kind === 'shake') head.playGesture('no', 0)
   else if (kind === 'shrug') head.playGesture('shrug', 2)
@@ -70,11 +70,11 @@ export function perform(head: Head, kind: CueKind) {
 }
 
 // Stops whatever the body is doing, for example when the student interrupts.
-export function release(head: Head) {
+export function release(head: BehaviourTarget) {
   head.stopGesture(300)
   head.playGesture('mv_release', 0)
 }
 
-export function nod(head: Head) {
+export function nod(head: BehaviourTarget) {
   head.playGesture('yes', 0)
 }

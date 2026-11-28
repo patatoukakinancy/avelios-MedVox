@@ -5,7 +5,7 @@ import type { PublicCard } from '../protocol'
 import type { TranscriptItem } from '../session/sessionReducer'
 import type { useVoice } from '../session/useVoice'
 import { PatientAvatar } from './PatientAvatar'
-import { PatientStage3D, type AvatarStatus } from './PatientStage3D'
+import { PatientStage, type AvatarStatus } from './PatientStage'
 
 // RMS drawn at full strength.
 const FULL_RMS = 0.25
@@ -34,8 +34,8 @@ export function CallStage({ voice, patientId, transcript, live, sex, hint }: Pro
   const { getLevels, patientSpeaking } = voice
   const profile = avatarProfile(patientId)
   const [avatarStatus, setAvatarStatus] = useState<AvatarStatus>(profile ? 'loading' : 'failed')
-  // Without a 3D avatar the patient is a circle next to the student, as before.
-  const with3D = profile !== null && avatarStatus !== 'failed'
+  // Without an animated avatar the patient is a circle next to the student, as before.
+  const animated = profile !== null && avatarStatus !== 'failed'
   const studentRef = useRef<HTMLDivElement>(null)
   const patientRef = useRef<HTMLDivElement>(null)
   const waveRef = useRef<HTMLDivElement>(null)
@@ -81,11 +81,11 @@ export function CallStage({ voice, patientId, transcript, live, sex, hint }: Pro
   }, [getLevels])
 
   return (
-    <section className={with3D ? 'call-stage with-avatar' : 'call-stage'} aria-label="Voice consultation">
+    <section className={animated ? 'call-stage with-avatar' : 'call-stage'} aria-label="Voice consultation">
       {live && <span className="live">Live</span>}
-      {with3D && (
+      {animated && (
         <div className="avatar-tile" ref={patientRef}>
-          <PatientStage3D
+          <PatientStage
             voice={voice}
             profile={profile}
             transcript={transcript}
@@ -108,7 +108,7 @@ export function CallStage({ voice, patientId, transcript, live, sex, hint }: Pro
             <span key={i} />
           ))}
         </div>
-        {!with3D && (
+        {!animated && (
           <Participant ref={patientRef} label="Virtual patient">
             <PatientAvatar sex={sex} />
           </Participant>

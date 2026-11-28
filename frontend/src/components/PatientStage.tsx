@@ -14,8 +14,8 @@ interface Props {
   onStatus: (status: AvatarStatus) => void
 }
 
-// The 3D patient. It draws into its own element and is removed with the component.
-export function PatientStage3D({ voice, profile, transcript, onStatus }: Props) {
+// The animated patient. It draws into its own element and is removed with the component.
+export function PatientStage({ voice, profile, transcript, onStatus }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const { tapOutput, setOutputDelay, getLevels, patientSpeaking } = voice
   const patientSpeakingRef = useRef(patientSpeaking)
