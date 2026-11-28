@@ -123,7 +123,10 @@ def build_session_update(
             },
         }
         if settings.transcribe_model:
+            # language: ISO-639-1 (docs: improves accuracy and latency; unsupported codes are rejected).
             audio_in["transcription"] = {"model": settings.transcribe_model}
+            if settings.transcribe_language:
+                audio_in["transcription"]["language"] = settings.transcribe_language
     else:
         audio_in = {"format": PCM_FORMAT, "turn_detection": None}
     session: dict[str, Any] = {

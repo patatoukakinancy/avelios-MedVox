@@ -39,7 +39,7 @@ The patient never speaks first. The first patient audio/text arrives only after 
 
 Only one session can be active at a time. Max session length is set by the backend.
 
-## POST /evaluate  (shape agreed; backend not implemented yet)
+## POST /evaluate  (implemented)
 Sent by the frontend after a consultation. Stateless: the backend stores nothing.
 The model writes no text: it only says which student question covered each checklist item.
 

@@ -18,6 +18,7 @@ class Settings:
     openai_api_key: str = field(default="", repr=False)
     realtime_model: str = ""
     transcribe_model: str = ""
+    transcribe_language: str | None = "en"  # ISO-639-1; None omits the field
     max_session_seconds: float = 720
     idle_timeout_seconds: float = 90
     max_output_tokens: int = 500
@@ -113,10 +114,12 @@ def get_settings() -> Settings:
     load_env()
     effort = _str("REASONING_EFFORT", "minimal")
     eval_effort = _str("EVAL_REASONING_EFFORT", "low")
+    lang = _str("TRANSCRIBE_LANGUAGE", "en")
     return Settings(
         openai_api_key=_str("OPENAI_API_KEY"),
         realtime_model=_str("REALTIME_MODEL"),
         transcribe_model=_str("TRANSCRIBE_MODEL"),
+        transcribe_language=None if lang.lower() == "none" else lang,
         max_session_seconds=_num("MAX_SESSION_SECONDS", 720, float),
         idle_timeout_seconds=_num("IDLE_TIMEOUT_SECONDS", 90, float),
         max_output_tokens=_num("MAX_OUTPUT_TOKENS", 500, int),

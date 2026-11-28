@@ -6,7 +6,8 @@
 3. `pip install -r requirements.txt`
 4. Copy the keys from the root `.env.example` into `backend/.env` and fill in the values. Never commit `.env`.
    - Required: `OPENAI_API_KEY`, `REALTIME_MODEL` (for example `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`).
-   - Recommended: `TRANSCRIBE_MODEL=gpt-4o-mini-transcribe`. Without it there are no user transcripts in voice mode.
+   - Recommended: `TRANSCRIBE_MODEL=gpt-4o-mini-transcribe`. Without it there are no user transcripts in voice mode (and no `/evaluate` feedback after a voice consultation).
+   - `TRANSCRIBE_LANGUAGE=en` (default, ISO-639-1). Set it to `none` to omit the field. `gpt-live-transcribe` expects `languages` instead, so use `none` with that model.
    - Optional, with defaults:
      - `MAX_SESSION_SECONDS=720`
      - `IDLE_TIMEOUT_SECONDS=90`

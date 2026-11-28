@@ -408,8 +408,10 @@ class SessionRelay:
         sig = tr.signal
         if sig is not None:
             k = sig.kind
-            if k in (rt.AUDIO_DELTA, rt.TEXT_DELTA) and sig.response_id in self._cancelled:
-                return  # stale output of a cancelled (barged-in) response
+            if k in (rt.AUDIO_DELTA, rt.TEXT_DELTA, rt.RESPONSE_PART_DONE) and sig.response_id in self._cancelled:
+                # stale output of a cancelled (barged-in) response; its final transcript may hold unheard words,
+                # so the client keeps only the deltas that arrived before the cancel
+                return
             if k == rt.SPEECH_STARTED:
                 self._last_input = self._now()
                 self._epoch += 1
