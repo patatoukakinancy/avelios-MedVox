@@ -362,6 +362,7 @@ class SessionRelay:
             self._last_input = self._now()
             self._epoch += 1
             self.latency.start_turn("text")
+            self._tool_ctx.input_not_latin = tools_mod.is_not_latin(text)
             log.info("session %s text.send chars=%d", self.session_id, len(text))
             if await self._up_send(rt.encode_user_text(text.strip())):
                 await self._up_send(rt.encode_response_create())
@@ -415,6 +416,7 @@ class SessionRelay:
             if k == rt.SPEECH_STARTED:
                 self._last_input = self._now()
                 self._epoch += 1
+                self._tool_ctx.input_not_latin = False  # new speech; set again when its transcript arrives
             elif k == rt.SPEECH_STOPPED:
                 self.latency.start_turn("voice")
             elif k == rt.COMMITTED:
@@ -454,6 +456,10 @@ class SessionRelay:
                 await self._send(error_msg("upstream_error", sig.message or "upstream error"))
                 return
         for m in tr.messages:
+            if m.get("type") == "transcript.final" and m.get("role") == "user" and isinstance(m.get("text"), str):
+                # voice: the transcript may arrive before the tool call (best effort; text mode sets it on send)
+                if self.mode == "voice":
+                    self._tool_ctx.input_not_latin = tools_mod.is_not_latin(m["text"])
             await self._send(m)
 
     def _counts_for_turn(self, response_id: str | None) -> bool:

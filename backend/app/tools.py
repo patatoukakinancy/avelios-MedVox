@@ -4,6 +4,7 @@ The actor (Realtime model) only ever sends enum values here; every output sent b
 Add a tool by calling register(ToolSpec(...)); the relay loop in session.py does not change.
 """
 import json
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -25,6 +26,8 @@ class ToolContext:
     revealed: set[str] = field(default_factory=set)
     max_reveals: int = 20
     reveal_calls_this_response: int = 0  # reset by dispatch() for each response.done
+    # Latest student input is not in Latin script (e.g. Greek): reveal_fact fails closed for that turn.
+    input_not_latin: bool = False
     offered: set[str] | None = None  # tool names offered this session; None = every registered tool
 
 
@@ -160,12 +163,16 @@ REVEAL_DESCRIPTION = (
     "everyday words about exactly that thing, or when an emotional cue lists that fact id. Pass that fact's id. "
     "Do NOT call it for a broad question about a whole topic (for example \"any regular medicines?\" or "
     "\"do you smoke?\"), for open questions like \"tell me more\", for greetings, or when the student uses a "
-    "medical word you do not know: then ask what it means instead. Private topics named in a reveal_when "
+    "medical word you do not know: then ask what it means instead. Never call it on a guess: not when the "
+    "student's words are unclear, garbled, not in English, rude or unrelated to that fact. Private topics named in a reveal_when "
     "(sexual health, mood, sleep) still need the call. If you do not call it, you only know the "
     "first_answer. " + SILENT_CALL
 )
 REVEAL_NOTE = ("This is now what you know and it replaces first_answer: say it now, in your own words, "
                "in character, in at most two short sentences.")
+NOT_ENGLISH_NOTE = ("The student did not speak English and you understand only English. Do not answer the question "
+                    "and do not give first_answer. Say only: Sorry, I didn't catch that. Could you say it again "
+                    "in English?")
 
 
 def reveal_parameters(ctx: ToolContext) -> dict | None:
@@ -185,6 +192,15 @@ def _reveal_fail(fact_id: str, reason: str) -> ToolResult:
     return ToolResult(output={"ok": False}, debug={"fact_id": fact_id, "ok": False, "repeat": False, "reason": reason})
 
 
+def is_not_latin(text: str) -> bool:
+    """True when most letters are not Latin script (Greek, Cyrillic, CJK...). No letters at all -> False."""
+    letters = [c for c in text if c.isalpha()]
+    if not letters:
+        return False
+    latin = sum(1 for c in letters if unicodedata.name(c, "").startswith("LATIN"))
+    return latin * 2 < len(letters)
+
+
 def reveal_fact(args: dict, ctx: ToolContext) -> ToolResult:
     ctx.reveal_calls_this_response += 1
     fact_id = args.get("id")
@@ -192,6 +208,11 @@ def reveal_fact(args: dict, ctx: ToolContext) -> ToolResult:
     shown_id = fact_id if valid else ""  # never log or forward a free-text id
     if not valid:
         return _reveal_fail(shown_id, "bad_id")
+    if ctx.input_not_latin:
+        # The patient understands only English: a non-English question can never unlock a fact.
+        failed = _reveal_fail(shown_id, "not_english")
+        failed.output["note"] = NOT_ENGLISH_NOTE
+        return failed
     if ctx.reveal_calls_this_response > MAX_REVEALS_PER_RESPONSE:
         return _reveal_fail(shown_id, "per_response_limit")
     repeat = fact_id in ctx.revealed

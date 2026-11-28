@@ -393,3 +393,41 @@ def test_p1_p3_p4_wording():
     assert T.REVEAL_NOTE.startswith("This is now what you know and it replaces first_answer")
     for pid in ("case_01", "case_02"):  # P1 only touches the locked prompt
         assert "first_answer is your complete answer" not in render_prompt(load_case(pid))
+
+
+# ---------- non-English input never unlocks (R4) ----------
+
+@pytest.mark.parametrize("text,expected", [
+    ("Καπνίζετε;", True),
+    ("Σουρελαβελιάρα τι κάνεις ρε κωλόγρια;", True),
+    ("Вы курите?", True),
+    ("你抽烟吗", True),
+    ("Have you ever smoked?", False),
+    ("Do you take naïve café crème?", False),   # accented Latin is still Latin
+    ("Do you smoke? Καπνίζετε", False),          # mostly Latin
+    ("???", False),
+    ("", False),
+])
+def test_is_not_latin(text, expected):
+    assert T.is_not_latin(text) is expected
+
+
+def test_reveal_fails_closed_for_non_latin_input():
+    c = ctx(input_not_latin=True)
+    [r] = one(c, call("smoking"))
+    assert r.output == {"ok": False, "note": T.NOT_ENGLISH_NOTE}
+    assert "first_answer" in T.NOT_ENGLISH_NOTE and LOCKED["smoking"] not in json.dumps(r.output)
+    assert r.debug == {"fact_id": "smoking", "ok": False, "repeat": False, "reason": "not_english"}
+    assert c.revealed == set()
+
+
+def test_session_greek_text_cannot_unlock_then_english_can(harness):
+    setup(harness, Fake([reveal_resp("bp_medication"), "text", reveal_resp("bp_medication"), "text"]))
+    with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
+        ws.receive_json()
+        text_turn(ws, "Τι φάρμακα παίρνετε για την πίεση;")
+        text_turn(ws, "What is your blood pressure tablet called?")
+        end(ws)
+    first, second = outputs(harness)
+    assert first == {"ok": False, "note": T.NOT_ENGLISH_NOTE, "call_id": "call_0"}
+    assert second["ok"] is True and second["say"] == SAY_BP

@@ -283,3 +283,23 @@ def test_reactions_lengths_summary(capsys):
             before = len(render_prompt(case, _template_without_reactions()))
             after = len(render_prompt(case, _template_with_reactions()))
             print(f"\n[reactions] {pid}: {before} -> {after} chars (+{after - before})")
+
+
+@pytest.mark.parametrize("pid", ["case_01", "case_02"])
+def test_prompt_rules_open_question_offtopic_unclear(pid):
+    p = prompt_mod.render_prompt(load_case(pid), locked=True)
+    # open "what's the problem?" at any point -> opening_line only, no symptom details
+    assert "at ANY point in the interview, answer only with opening_line" in p
+    assert "If the student's first message is a greeting" not in p
+    # off-topic remarks never trigger reaction_to_plan
+    assert "reaction_to_plan applies ONLY after the student has actually explained a plan" in p
+    assert "unrelated to your health and this visit" in p
+    # unclear / non-English input: no guessing, no fact, no tool
+    assert "never guess what they meant" in p and "call no tool" in p
+    assert "say in English that you only speak English" not in p  # old, conflicting wording gone
+
+
+def test_reveal_tool_forbids_guessing():
+    from app.tools import REVEAL_DESCRIPTION
+    assert "Never call it on a guess" in REVEAL_DESCRIPTION
+    assert "not in English" in REVEAL_DESCRIPTION
