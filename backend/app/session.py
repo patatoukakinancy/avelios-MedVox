@@ -551,8 +551,13 @@ class SessionRelay:
                               "intensity": directive.intensity, "trigger": "appraise"})
         if owns:
             self.latency.mark_tool(len(calls), tool_ms)  # counted in this turn's latency record either way
-        if sig.spoke or not owns or not rounds_left:
-            return False  # answered already / stale response / loop guard: no follow-up
+            if sig.spoke and calls:
+                # The actor spoke a preamble ("let me think...") AND called a tool: the real answer still
+                # needs the follow-up, so spoke no longer suppresses it.
+                log.warning("session %s tool call with preamble", self.session_id)
+                self.latency.mark_preamble()
+        if not owns or not rounds_left:
+            return False  # stale response / loop guard: no follow-up
         if cancelled and not timed_out:
             return False  # barge-in: the student's new turn gets its own response
         if epoch is not None and epoch != self._epoch:

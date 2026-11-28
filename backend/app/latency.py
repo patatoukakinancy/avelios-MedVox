@@ -20,6 +20,7 @@ class LatencyTracker:
         self._owner: str | None = None  # id of the response that answers the current turn
         self._tool_calls = 0  # function calls answered in this turn (tool responses are not spoken turns)
         self._tool_ms: int | None = None
+        self._preamble = False  # the actor spoke before a tool call in this turn (ttft/ttfa then time the preamble)
 
     @property
     def active(self) -> bool:
@@ -39,6 +40,11 @@ class LatencyTracker:
         self._owner = None
         self._tool_calls = 0
         self._tool_ms = None
+        self._preamble = False
+
+    def mark_preamble(self) -> None:
+        if self._active:
+            self._preamble = True
 
     def mark_tool(self, n_calls: int, tool_ms: int | None) -> None:
         """A tool response (function calls, no speech) answered part of this turn: the turn stays open and
@@ -54,6 +60,8 @@ class LatencyTracker:
         if self._tool_calls:
             record["tool_calls"] = self._tool_calls
             record["tool_ms"] = self._tool_ms
+        if self._preamble:
+            record["preamble"] = True
         return record
 
     def bind(self, response_id: str | None) -> None:
@@ -117,5 +125,7 @@ def append_jsonl(path: Path, session_id: str, record: dict) -> None:
     if record.get("tool_calls"):  # tool turns only (absent = 0 calls)
         line["tool_calls"] = record["tool_calls"]
         line["tool_ms"] = record.get("tool_ms")
+    if record.get("preamble"):
+        line["preamble"] = True
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")

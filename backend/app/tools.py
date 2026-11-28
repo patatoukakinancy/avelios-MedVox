@@ -109,12 +109,16 @@ def dispatch(calls: list[dict], ctx: ToolContext, registry: dict[str, ToolSpec] 
 
 # ---------- appraise ----------
 
+# Live runs: the actor said "Let me think about that for a moment." and then called the tool.
+SILENT_CALL = ('Call it immediately and silently: say nothing before the call, never "let me think" or '
+               '"one moment"; your answer comes after the tool result.')
+
 APPRAISE_DESCRIPTION = (
     "Call this BEFORE answering ONLY when the student states or implies something about your death, a serious "
     "or terminal illness, or a diagnosis or prognosis that frightens you, or when the student blames, lectures, "
     "insults or hurries you. Do NOT call it for routine questions about symptoms, medicines, smoking, "
     "allergies, family or lifestyle. Do NOT call it for kind or reassuring words. Do NOT call it for medical "
-    "words you do not know. If unsure, do not call it."
+    "words you do not know. If unsure, do not call it. " + SILENT_CALL
 )
 APPRAISE_PARAMETERS = {
     "type": "object",
@@ -156,7 +160,7 @@ REVEAL_DESCRIPTION = (
     "Do NOT call it for a broad question about a whole topic (for example \"any regular medicines?\" or "
     "\"do you smoke?\"), for open questions like \"tell me more\", for greetings, or when the student uses a "
     "medical word you do not know: then ask what it means instead. If you do not call it, you only know the "
-    "first_answer."
+    "first_answer. " + SILENT_CALL
 )
 REVEAL_NOTE = "Say this in your own words, in character, in at most two short sentences."
 

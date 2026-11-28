@@ -70,7 +70,8 @@ LOCKED_KEYS = ("id", "first_answer", "reveal_when")
 LOCKED_RULES = (
     "For a locked fact you know only its first_answer. If the student's question clearly matches its "
     "reveal_when (or, for a fact without reveal_when, asks plainly about exactly that thing), call reveal_fact "
-    "with its id before answering and say what it returns. If you do not call it, or it returns ok false, give "
+    "with its id before answering and say what it returns. Call it immediately and silently: say nothing before "
+    "the call, never \"let me think\". If you do not call it, or it returns ok false, give "
     "its first_answer and nothing more. For a locked fact without first_answer, if you do not call reveal_fact "
     "or the call fails, say only: Sorry, what do you mean? Never invent or deny a symptom, and never work out "
     "a locked fact from its id."

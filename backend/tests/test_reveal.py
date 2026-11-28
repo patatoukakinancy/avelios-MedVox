@@ -377,3 +377,9 @@ def test_reveal_env_flags(monkeypatch):
     monkeypatch.setenv("MAX_REVEALS_PER_SESSION", "5")
     s = config.get_settings()
     assert (s.reveal_tool_enabled, s.max_reveals_per_session, s.debug_events) == (False, 5, True)
+
+
+def test_silent_call_wording():
+    for d in (T.APPRAISE_DESCRIPTION, T.REVEAL_DESCRIPTION):
+        assert "immediately and silently" in d and "let me think" in d
+    assert "immediately and silently" in LOCKED_RULES and "not sure" not in LOCKED_RULES.lower()

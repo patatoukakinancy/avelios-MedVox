@@ -252,16 +252,64 @@ def test_bad_args_and_unknown_tool_answered_without_directive(harness):
     assert [m["type"] for m in msgs].count("latency") == 1
 
 
-def test_spoke_and_called_in_same_response_no_followup(harness):
+def test_spoke_and_called_in_same_response_still_gets_followup(harness, caplog):
+    """R3b: a preamble ("Let me think...") plus a tool call must not swallow the real answer."""
+    import logging
+    caplog.set_level(logging.WARNING, logger="medvox.session")
     setup(harness, Fake([lambda rid: tool_resp(rid, spoke=True)]))
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
         msgs = text_turn(ws)
         end(ws)
-    assert len(outputs(harness)) == 1 and len(sent(harness, "response.create")) == 1
+    assert len(outputs(harness)) == 1
+    creates = sent(harness, "response.create")
+    assert len(creates) == 2 and creates[1]["response"]["tool_choice"] == "none"
+    assert "DELIVERY FOR THIS REPLY ONLY" in creates[1]["response"]["instructions"]  # appraise directive kept
+    patient = [m["text"] for m in msgs if m["type"] == "transcript.final" and m["role"] == "patient"]
+    assert patient == ["Oh.", "A month? What do you mean?"]  # preamble, then the real answer
     assert [m["type"] for m in msgs].count("latency") == 1
     [line] = log_lines(harness)
-    assert line["tool_calls"] == 1 and line["ttft_ms"] is not None
+    assert line["tool_calls"] == 1 and line["preamble"] is True and line["ttft_ms"] is not None
+    warns = [r.getMessage() for r in caplog.records if "tool call with preamble" in r.getMessage()]
+    assert len(warns) == 1 and "Oh." not in warns[0]
+
+
+def test_voice_preamble_with_reveal_gets_followup(harness):
+    def preamble_reveal(rid):
+        return [{"type": "response.created", "response": {"id": rid}},
+                {"type": "response.output_audio.delta", "response_id": rid, "item_id": "pre", "delta": AUDIO_100MS},
+                {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": "pre",
+                 "transcript": "Let me think about that for a moment."},
+                {"type": "response.output_item.added", "response_id": rid, "item": {"type": "function_call"}},
+                {"type": "response.done", "response": {"id": rid, "status": "completed", "output": [
+                    {"type": "message"}, fc("call_r", name="reveal_fact", raw=json.dumps({"id": "smoking"}))]}}]
+
+    def on_audio():
+        return ([{"type": "input_audio_buffer.speech_started", "item_id": "u1"},
+                 {"type": "input_audio_buffer.speech_stopped", "item_id": "u1"}] + preamble_reveal("vad_1"))
+    setup(harness, Fake([], voice=True, on_audio=on_audio))
+    with TestClient(main.app).websocket_connect(URL_VOICE) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "audio.append", "audio": AUDIO_100MS})
+        msgs = recv_until(ws, "latency")
+        msgs += end(ws)
+    assert outputs(harness)[0]["ok"] is True
+    creates = sent(harness, "response.create")
+    assert creates == [{"type": "response.create", "response": {"tool_choice": "none"}, "event_id": "followup_1"}]
+    assert sum(m["type"] == "audio.delta" for m in msgs) == 2  # preamble audio + the answer
+    assert [m["type"] for m in msgs].count("latency") == 1
+    [line] = log_lines(harness)
+    assert line["preamble"] is True and line["tool_calls"] == 1
+
+
+def test_no_preamble_flag_on_silent_tool_turn(harness):
+    setup(harness, Fake(["tool"]))
+    with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
+        ws.receive_json()
+        text_turn(ws)
+        end(ws)
+    [line] = log_lines(harness)
+    assert "preamble" not in line
 
 
 # ---------- loop guards ----------
