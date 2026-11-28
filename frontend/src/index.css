@@ -254,6 +254,64 @@ input:focus-visible {
   font-size: 1.3rem;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.timer {
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* End of consultation */
+
+.summary {
+  margin-top: 16px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+  margin: 14px 0 0;
+}
+
+.stats dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats dd.good {
+  color: var(--accent);
+}
+
+.stats dd.slow {
+  color: #85530a;
+}
+
 .transcript {
   flex: 1;
   min-height: 0;
@@ -543,6 +601,7 @@ input:focus-visible {
 
 form {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

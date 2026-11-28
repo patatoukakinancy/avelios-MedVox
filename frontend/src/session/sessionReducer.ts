@@ -19,6 +19,8 @@ export interface SessionState {
   // A typed question is waiting for the end of the patient's reply.
   awaitingReply: boolean
   transcript: TranscriptItem[]
+  // Response time of each finished reply, in ms, as the student experiences it.
+  responseTimes: number[]
   error: string | null
   endedReason: string | null
 }
@@ -38,6 +40,7 @@ export const initialState: SessionState = {
   mode: null,
   awaitingReply: false,
   transcript: [],
+  responseTimes: [],
   error: null,
   endedReason: null,
 }
@@ -85,6 +88,15 @@ function dropEmptySpeech(items: TranscriptItem[], item_id: string): TranscriptIt
 // "…" lines that never got their text disappear when the session ends.
 const withoutPlaceholders = (items: TranscriptItem[]) => items.filter((item) => item.heldSince === undefined)
 
+// CONTRACT.md: for a spoken question, the wait is the server's silence detection plus the time to
+// the first audio. For a typed one, it is the time to the first text (or audio, when the
+// consultation is in voice).
+function responseTime(latency: Extract<SessionAction, { type: 'latency' }>): number | null {
+  const { ttfa_ms, ttft_ms, vad_silence_ms } = latency
+  if (vad_silence_ms !== null && ttfa_ms !== null) return ttfa_ms + vad_silence_ms
+  return ttfa_ms ?? ttft_ms
+}
+
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case 'local.sent': {
@@ -111,8 +123,14 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         error: Object.hasOwn(ERROR_TEXT, action.code) ? ERROR_TEXT[action.code] : action.message,
       }
     // The server sends latency once the whole reply is done.
-    case 'latency':
-      return state.awaitingReply ? { ...state, awaitingReply: false } : state
+    case 'latency': {
+      const ms = responseTime(action)
+      return {
+        ...state,
+        awaitingReply: false,
+        responseTimes: ms === null ? state.responseTimes : [...state.responseTimes, ms],
+      }
+    }
     case 'speech.started':
       return { ...state, transcript: holdPlace(state.transcript, action.at) }
     case 'session.ended':

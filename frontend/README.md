@@ -19,6 +19,11 @@ Use `?transport=mock` for UI work.
   stops, so the student's wave follows the mic volume (`STUDENT_SPEECH_RMS`); it stays off while the
   patient's audio plays. The patient's drawing depends on `public_card.sex`.
 - The transcript appears when the session ends. A text consultation always shows it.
+- "Type instead" (noisy room) turns the microphone off and sends typed questions with `text.send`
+  in the same voice session; the patient still answers aloud.
+- A timer runs during the session. At the end, a summary shows the duration and the response
+  times from `latency` (`ttfa_ms + vad_silence_ms` for spoken questions, else the first output),
+  against the 1.5 s target, with "Start again" for a new session with the same patient.
 - The student's transcript can arrive after the patient's reply, so `speech.started` adds a "…" line
   that the transcript replaces in place. Unfilled lines are dropped at the end of the session, or
   after 20 s when the student speaks again.
