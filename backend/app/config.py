@@ -33,6 +33,10 @@ class Settings:
     tool_timeout_ms: int = 2500   # tool response.created -> done; then cancel and answer without directive
     max_tool_rounds: int = 2      # tool responses that get a follow-up, per student turn
     max_appraise_per_session: int = 10
+    # Selective disclosure by tool gating: locked facts only through reveal_fact (independent of the director).
+    reveal_tool_enabled: bool = True
+    max_reveals_per_session: int = 20
+    debug_events: bool = False  # debug.hello / debug.reveal to the client (fact ids!): behavior_check only, never demo
 
     @property
     def upstream_configured(self) -> bool:
@@ -120,4 +124,7 @@ def get_settings() -> Settings:
         tool_timeout_ms=max(100, _num("TOOL_TIMEOUT_MS", 2500, int)),
         max_tool_rounds=max(1, _num("MAX_TOOL_ROUNDS", 2, int)),  # 0 would leave tool turns unanswered
         max_appraise_per_session=max(0, _num("MAX_APPRAISE_PER_SESSION", 10, int)),
+        reveal_tool_enabled=_bool("REVEAL_TOOL_ENABLED", True),
+        max_reveals_per_session=max(0, _num("MAX_REVEALS_PER_SESSION", 20, int)),
+        debug_events=_bool("DEBUG_EVENTS", False),
     )

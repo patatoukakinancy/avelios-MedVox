@@ -31,6 +31,10 @@ Server -> client
 - {"type":"session.ended","reason":"client|timeout|idle|budget|error","turns":int,"usage":{...}}
 - {"type":"patient_state","emotion":"shocked|defensive|hurt","intensity":1..3,"trigger":"appraise"}   optional, additive: the patient's mood changed because of what the student just said (sent before that turn's `latency`). For an avatar only; carries no clinical data. The frontend may ignore it. Planned later: "emotion":"neutral" with "intensity":0 and "trigger":"decay" when the mood fades.
 
+Debug-only, additive (sent only when the backend runs with DEBUG_EVENTS=1, which is off by default and never on for the demo, because fact ids are hidden case information; the frontend must ignore them):
+- {"type":"debug.hello"}   once, right after session.ready: debug events are on
+- {"type":"debug.reveal","fact_id":str,"ok":bool,"repeat":bool}   the patient model asked to reveal a locked fact (fact_id "" if the id was invalid). Used by scripts/behavior_check.py
+
 The patient never speaks first. The first patient audio/text arrives only after the student's first message.
 
 Only one session can be active at a time. Max session length is set by the backend.

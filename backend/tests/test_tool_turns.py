@@ -129,7 +129,7 @@ def test_tools_sent_in_session_update(harness):
         ws.receive_json()
         end(ws)
     s = harness["ups"][0].sent[0]["session"]
-    assert [t["name"] for t in s["tools"]] == ["appraise"] and s["tool_choice"] == "auto"
+    assert [t["name"] for t in s["tools"]] == ["appraise", "reveal_fact"] and s["tool_choice"] == "auto"
 
 
 def test_tool_turn_text(harness):
@@ -193,7 +193,7 @@ def test_no_tool_turn_unchanged(harness):
 # ---------- kill switch / fallback ----------
 
 def test_director_disabled_no_tools_and_calls_ignored(harness):
-    setup(harness, Fake(["tool"]), director_enabled=False)
+    setup(harness, Fake(["tool"]), director_enabled=False, reveal_tool_enabled=False)
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
         msgs = text_turn(ws)
@@ -225,7 +225,7 @@ def test_two_calls_in_one_done_two_outputs_one_followup(harness, monkeypatch):
                                           lambda a, c: tools_mod.ToolResult(output={"ok": True})), reg)
     monkeypatch.setattr(tools_mod, "TOOLS", reg)
     two = lambda rid: tool_resp(rid, [fc("call_a"), fc("call_b", name="dummy", raw="{}")])  # noqa: E731
-    setup(harness, Fake([two]))
+    setup(harness, Fake([two]), reveal_tool_enabled=False)
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
         msgs = text_turn(ws)

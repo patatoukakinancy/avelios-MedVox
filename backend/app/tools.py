@@ -10,6 +10,9 @@ from typing import Callable
 from .director import CATEGORIES, Directive, direct
 
 
+MAX_REVEALS_PER_RESPONSE = 3
+
+
 @dataclass
 class ToolContext:
     """Per-session state the handlers may read/update."""
@@ -17,6 +20,12 @@ class ToolContext:
     max_appraise: int = 10
     appraise_count: int = 0
     director: Callable[[str, str, int], Directive] = direct
+    # reveal_fact: locked fact id -> patient_says (never sent to the client), ids revealed so far
+    locked: dict[str, str] = field(default_factory=dict)
+    revealed: set[str] = field(default_factory=set)
+    max_reveals: int = 20
+    reveal_calls_this_response: int = 0  # reset by dispatch() for each response.done
+    offered: set[str] | None = None  # tool names offered this session; None = every registered tool
 
 
 @dataclass
@@ -24,14 +33,22 @@ class ToolResult:
     output: dict                       # sent back to the actor as function_call_output
     directive: Directive | None = None  # delivery for the follow-up reply
     log: dict = field(default_factory=dict)  # enum values only, never actor text
+    debug: dict | None = None  # reveal_fact: {fact_id, ok, repeat} for the log line / debug event (ids only)
 
 
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
     description: str
-    parameters: dict
+    parameters: dict | None
     handler: Callable[[dict, ToolContext], ToolResult]
+    # Per-session schema (e.g. an enum built from the case); returning None means "not offered this session".
+    build: Callable[[ToolContext], dict | None] | None = None
+
+    def parameters_for(self, ctx: ToolContext | None) -> dict | None:
+        if self.build is None:
+            return self.parameters
+        return self.build(ctx) if ctx is not None else None
 
 
 TOOLS: dict[str, ToolSpec] = {}
@@ -41,9 +58,18 @@ def register(spec: ToolSpec, registry: dict[str, ToolSpec] | None = None) -> Non
     (TOOLS if registry is None else registry)[spec.name] = spec
 
 
-def schemas(registry: dict[str, ToolSpec] | None = None) -> list[dict]:
+def schemas(registry: dict[str, ToolSpec] | None = None, ctx: ToolContext | None = None,
+            names: "set[str] | None" = None) -> list[dict]:
+    """Tool schemas for one session: only `names` (if given), only tools whose schema exists for `ctx`."""
     reg = TOOLS if registry is None else registry
-    return [{"name": s.name, "description": s.description, "parameters": s.parameters} for s in reg.values()]
+    out = []
+    for s in reg.values():
+        if names is not None and s.name not in names:
+            continue
+        params = s.parameters_for(ctx)
+        if params is not None:
+            out.append({"name": s.name, "description": s.description, "parameters": params})
+    return out
 
 
 def fail(error: str) -> ToolResult:
@@ -61,10 +87,12 @@ def parse_args(raw: str) -> dict | None:
 def dispatch(calls: list[dict], ctx: ToolContext, registry: dict[str, ToolSpec] | None = None) -> list[tuple[str, ToolResult]]:
     """[(call_id, result)] for every call, in order. Never raises on bad actor input."""
     reg = TOOLS if registry is None else registry
+    ctx.reveal_calls_this_response = 0
     out: list[tuple[str, ToolResult]] = []
     for call in calls:
-        spec = reg.get(call.get("name") or "")
-        if spec is None:
+        name = call.get("name") or ""
+        spec = reg.get(name)
+        if spec is None or (ctx.offered is not None and name not in ctx.offered):
             out.append((call.get("call_id") or "", fail("unknown_tool")))
             continue
         args = parse_args(call.get("arguments") or "")
@@ -117,3 +145,54 @@ def appraise(args: dict, ctx: ToolContext) -> ToolResult:
 
 
 register(ToolSpec("appraise", APPRAISE_DESCRIPTION, APPRAISE_PARAMETERS, appraise))
+
+
+# ---------- reveal_fact (selective disclosure by tool gating) ----------
+
+REVEAL_DESCRIPTION = (
+    "Call this BEFORE answering when the student's question clearly matches the reveal_when of one of your "
+    "LOCKED facts, or, for a locked fact without reveal_when, when the student asks directly and in plain "
+    "everyday words about exactly that thing, or when an emotional cue lists that fact id. Pass that fact's id. "
+    "Do NOT call it for a broad question about a whole topic (for example \"any regular medicines?\" or "
+    "\"do you smoke?\"), for open questions like \"tell me more\", for greetings, or when the student uses a "
+    "medical word you do not know: then ask what it means instead. If you do not call it, you only know the "
+    "first_answer."
+)
+REVEAL_NOTE = "Say this in your own words, in character, in at most two short sentences."
+
+
+def reveal_parameters(ctx: ToolContext) -> dict | None:
+    """Closed enum of this case's locked fact ids; no locked facts -> tool not offered."""
+    if not ctx.locked:
+        return None
+    return {
+        "type": "object",
+        "properties": {"id": {"type": "string", "enum": list(ctx.locked)}},
+        "required": ["id"],
+        "additionalProperties": False,
+    }
+
+
+def _reveal_fail(fact_id: str, reason: str) -> ToolResult:
+    # Fail closed: the actor gets no content and answers with first_answer (or "Sorry, what do you mean?").
+    return ToolResult(output={"ok": False}, debug={"fact_id": fact_id, "ok": False, "repeat": False, "reason": reason})
+
+
+def reveal_fact(args: dict, ctx: ToolContext) -> ToolResult:
+    ctx.reveal_calls_this_response += 1
+    fact_id = args.get("id")
+    valid = set(args) == {"id"} and isinstance(fact_id, str) and fact_id in ctx.locked
+    shown_id = fact_id if valid else ""  # never log or forward a free-text id
+    if not valid:
+        return _reveal_fail(shown_id, "bad_id")
+    if ctx.reveal_calls_this_response > MAX_REVEALS_PER_RESPONSE:
+        return _reveal_fail(shown_id, "per_response_limit")
+    repeat = fact_id in ctx.revealed
+    if not repeat and len(ctx.revealed) >= ctx.max_reveals:
+        return _reveal_fail(shown_id, "limit")
+    ctx.revealed.add(fact_id)
+    return ToolResult(output={"ok": True, "say": ctx.locked[fact_id], "note": REVEAL_NOTE},
+                      debug={"fact_id": fact_id, "ok": True, "repeat": repeat})
+
+
+register(ToolSpec("reveal_fact", REVEAL_DESCRIPTION, None, reveal_fact, build=reveal_parameters))

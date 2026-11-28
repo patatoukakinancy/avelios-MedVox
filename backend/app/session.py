@@ -17,7 +17,7 @@ from .config import Settings
 from .latency import LatencyTracker, append_jsonl
 from .models import PatientCase
 from .personas import persona_for
-from .prompt import render_prompt, render_reply_instructions
+from .prompt import locked_facts, render_prompt, render_reply_instructions
 
 log = logging.getLogger("medvox.session")
 
@@ -95,10 +95,14 @@ class SessionRelay:
         self._started = self._loop.time()
         self._last_input = self._started
         # ---- actor + director (tool turns) ----
-        self._base_prompt = render_prompt(case)  # rendered once; follow-ups resend it with a delivery block
+        # The prompt follows the tool state: locked facts are hidden only while reveal_fact is offered.
+        self._prompts: dict[bool, str] = {False: render_prompt(case)}
+        self._base_prompt = self._prompts[False]  # the accepted session prompt; DELIVERY follow-ups resend it
         self._tools_on = False  # whether the open upstream session has tools
         self._tool_ctx = tools_mod.ToolContext(persona=persona_for(case.patient_id),
-                                               max_appraise=settings.max_appraise_per_session)
+                                               max_appraise=settings.max_appraise_per_session,
+                                               locked=locked_facts(case),
+                                               max_reveals=settings.max_reveals_per_session)
         self._epoch = 0  # bumped on every new student input (speech start, interrupt, text.send)
         self._resp_epoch: dict[str, int] = {}
         self._resp_created: dict[str, float] = {}
@@ -180,35 +184,54 @@ class SessionRelay:
                 chain.append(("text", False))
         return chain
 
-    def _want_tools(self) -> bool:
-        return self.settings.director_enabled and bool(tools_mod.TOOLS)
+    def _tool_names(self) -> set[str]:
+        """Tools this session would offer: appraise (DIRECTOR_ENABLED) and reveal_fact (REVEAL_TOOL_ENABLED and
+        the case has locked facts). The flags are independent."""
+        names: set[str] = set()
+        if self.settings.director_enabled and "appraise" in tools_mod.TOOLS:
+            names.add("appraise")
+        if self.settings.reveal_tool_enabled and "reveal_fact" in tools_mod.TOOLS and self._tool_ctx.locked:
+            names.add("reveal_fact")
+        names |= {n for n in tools_mod.TOOLS if n not in ("appraise", "reveal_fact")
+                  and self.settings.director_enabled}  # extra registered tools ride on the director switch
+        return names
 
-    async def _setup(self, up: Upstream, mode: str, reasoning: bool, tools: bool) -> bool:
+    def _want_tools(self) -> bool:
+        return bool(self._tool_names())
+
+    def _prompt_for(self, names: set[str]) -> str:
+        locked = "reveal_fact" in names
+        if locked not in self._prompts:
+            self._prompts[locked] = render_prompt(self.case, locked=locked)
+        return self._prompts[locked]
+
+    async def _setup(self, up: Upstream, mode: str, reasoning: bool, names: set[str]) -> bool:
+        schemas = tools_mod.schemas(ctx=self._tool_ctx, names=names) if names else None
         update = rt.build_session_update(self.case, self.settings, mode, include_reasoning=reasoning,
-                                         tools=tools_mod.schemas() if tools else None,
-                                         instructions=self._base_prompt)
+                                         tools=schemas, instructions=self._prompt_for(names))
         await up.send(json.dumps(update))
         return await asyncio.wait_for(self._await_session_updated(up), SETUP_TIMEOUT_SECONDS)
 
-    async def _try_open(self, mode: str, reasoning: bool) -> tuple[Upstream, bool] | None:
-        """(upstream, tools_on) or None. If the update with tools is rejected, retry once on the same
-        connection without tools (kill-switch rung) before giving up on this connection."""
+    async def _try_open(self, mode: str, reasoning: bool) -> tuple[Upstream, set[str]] | None:
+        """(upstream, offered tool names) or None. If the update with tools is rejected, retry once on the same
+        connection without tools (kill-switch rung, unlocked prompt) before giving up on this connection."""
         try:
             up = await self.connect(rt.realtime_url(self.settings.realtime_model), rt.auth_headers(self.settings.openai_api_key))
         except Exception as exc:
             log.warning("upstream connect failed (%s, reasoning=%s): %s", mode, reasoning, type(exc).__name__)
             return None
-        tries = [True, False] if self._want_tools() else [False]
-        for tools in tries:
+        names = self._tool_names()
+        tries = [names, set()] if names else [set()]
+        for offered in tries:
             try:
-                ok = await self._setup(up, mode, reasoning, tools)
+                ok = await self._setup(up, mode, reasoning, offered)
             except Exception as exc:
-                log.warning("upstream setup failed (%s, reasoning=%s, tools=%s): %s", mode, reasoning, tools,
+                log.warning("upstream setup failed (%s, reasoning=%s, tools=%s): %s", mode, reasoning, bool(offered),
                             type(exc).__name__)
                 break  # connection-level failure: a retry on this socket will not help
             if ok:
-                return up, tools
-            if tools:
+                return up, offered
+            if offered:
                 log.warning("session.update with tools rejected (%s, reasoning=%s); retrying without tools", mode, reasoning)
         await self._close_upstream(up)
         return None
@@ -233,12 +256,15 @@ class SessionRelay:
         for mode, reasoning in self._attempts():
             opened = await self._try_open(mode, reasoning)
             if opened is not None:
-                up, tools = opened
+                up, offered = opened
                 self.upstream = up
                 self.mode = mode
-                self._tools_on = tools
-                log.info("session %s upstream ready mode=%s reasoning=%s tools=%s", self.session_id, mode,
-                         reasoning and bool(self.settings.reasoning_effort), tools)
+                self._tools_on = bool(offered)
+                self._tool_ctx.offered = set(offered)
+                self._base_prompt = self._prompt_for(offered)
+                n_locked = len(self._tool_ctx.locked) if "reveal_fact" in offered else 0
+                log.info("session %s upstream ready mode=%s reasoning=%s tools=[%s] locked=%d", self.session_id,
+                         mode, reasoning and bool(self.settings.reasoning_effort), ",".join(sorted(offered)), n_locked)
                 return True
         return False
 
@@ -251,6 +277,8 @@ class SessionRelay:
                 await self._send(error_msg("upstream_closed", "voice service unavailable"))
                 return
             await self._send({"type": "session.ready", "patient_public": self.case.public_card.model_dump(), "mode": self.mode})
+            if self.settings.debug_events:
+                await self._send({"type": "debug.hello"})
             # The patient never speaks first: no response.create here.
             tasks = [
                 asyncio.create_task(self._client_loop()),
@@ -506,6 +534,13 @@ class SessionRelay:
                 log.info("session %s appraise category=%s severity=%s emotion=%s intensity=%s tool_ms=%s",
                          self.session_id, res.log["category"], res.log["severity"], res.log["emotion"],
                          res.log["intensity"], tool_ms)
+            elif res.debug is not None:  # reveal_fact: fact id (closed enum) only, never the text
+                log.info("session %s reveal fact_id=%s ok=%s repeat=%s tool_ms=%s%s", self.session_id,
+                         res.debug.get("fact_id") or "-", res.debug["ok"], res.debug["repeat"], tool_ms,
+                         f" reason={res.debug['reason']}" if res.debug.get("reason") else "")
+                if self.settings.debug_events:
+                    await self._send({"type": "debug.reveal", "fact_id": res.debug.get("fact_id") or "",
+                                      "ok": res.debug["ok"], "repeat": res.debug["repeat"]})
             elif res.output.get("ok") is False:
                 log.info("session %s tool call not applied: %s tool_ms=%s", self.session_id,
                          res.output.get("error"), tool_ms)
