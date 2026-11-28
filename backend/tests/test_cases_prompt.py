@@ -226,11 +226,40 @@ def test_reactions_prompt_deterministic_and_fully_replaced(pid):
 
 
 @pytest.mark.parametrize("pid", CASE_IDS)
-def test_reactions_grow_prompt_by_at_most_1500_chars(pid):
+def test_reactions_grow_prompt_by_at_most_1800_chars(pid):
     case = load_case(pid)
     before = len(render_prompt(case, _template_without_reactions()))
     after = len(render_prompt(case, _template_with_reactions()))
-    assert 0 < after - before <= 1500, (before, after)
+    assert 0 < after - before <= 1800, (before, after)
+
+
+def test_schema_template_has_reactions_line_after_voice():
+    lines = load_template().splitlines()
+    assert sum("{reactions}" in line for line in lines) == 1
+    i = lines.index(REACTIONS_LINE)
+    assert lines[i - 1] == "VOICE: {tone_instructions}"
+    assert lines[i + 1] == "FACTS: {facts}"
+
+
+@pytest.mark.parametrize("pid", CASE_IDS)
+def test_default_template_renders_reactions_once_with_persona(pid):
+    prompt = render_prompt(load_case(pid))
+    block = prompt_mod.load_reactions()
+    line = PERSONA_LINES[persona_for(pid)]
+    assert prompt.count(block) == 1
+    assert prompt.count(f"REACTIONS: {block}\n{line}\nFACTS: ") == 1
+    assert "{reactions}" not in prompt
+
+
+def test_generic_case_default_template_no_truth_no_placeholders():
+    case = _generic_case()
+    prompt = render_prompt(case)
+    assert prompt.count(prompt_mod.load_reactions()) == 1
+    assert not any(v and v in prompt for v in PERSONA_LINES.values())
+    for fact in case.clinical_background.facts:
+        assert fact.truth not in prompt
+    assert '"truth"' not in prompt
+    assert not re.findall(r"\{[a-z_]+\}", prompt.split("FACTS: ", 1)[0])
 
 
 def test_template_without_placeholder_renders_as_before_and_warns_once(monkeypatch, caplog):

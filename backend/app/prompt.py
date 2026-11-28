@@ -4,12 +4,19 @@ Deterministic: same case in -> byte-identical prompt out (prompt-cache friendly)
 Never includes fact `truth`.
 """
 import json
+import logging
 from pathlib import Path
 
 from .cases import REPO_ROOT
 from .models import PatientCase
+from .personas import persona_line
+
+log = logging.getLogger(__name__)
 
 TEMPLATE_PATH = REPO_ROOT / "schema" / "patient_system_prompt.md"
+REACTIONS_PATH = Path(__file__).resolve().parent / "reactions_block.md"
+REACTIONS_PLACEHOLDER = "{reactions}"
+_warned_no_reactions = False
 FACT_KEYS = ("id", "category", "patient_says", "disclosure", "first_answer", "reveal_when")
 
 
@@ -37,6 +44,17 @@ def load_template(path: Path = TEMPLATE_PATH) -> str:
     raise ValueError("fenced template block not found or not closed")
 
 
+def load_reactions(path: Path = REACTIONS_PATH) -> str:
+    return path.read_text(encoding="utf-8").strip()
+
+
+def render_reactions(patient_id: str) -> str:
+    """REACTIONS block + newline + the patient's persona line (none for the generic persona)."""
+    line = persona_line(patient_id)
+    block = load_reactions()
+    return f"{block}\n{line}" if line else block
+
+
 def render_prompt(case: PatientCase, template: str | None = None) -> str:
     template = load_template() if template is None else template
     card = case.public_card
@@ -57,6 +75,14 @@ def render_prompt(case: PatientCase, template: str | None = None) -> str:
         ("{osce_behavior}", _compact(behavior)),
         ("{facts}", _compact(facts)),
     ]
+    if REACTIONS_PLACEHOLDER in template:
+        replacements.append((REACTIONS_PLACEHOLDER, render_reactions(case.patient_id)))
+    else:
+        global _warned_no_reactions
+        if not _warned_no_reactions:
+            _warned_no_reactions = True
+            log.warning("prompt template has no %s placeholder; rendering without the REACTIONS block",
+                        REACTIONS_PLACEHOLDER)
     out = template
     for placeholder, value in replacements:
         out = out.replace(placeholder, value)
