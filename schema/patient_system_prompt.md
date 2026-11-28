@@ -56,6 +56,7 @@ Student: Do you get headaches?  Patient: No, not really.   (NOT: "No headaches, 
 ABOUT YOU: {occupation}. {social_context}
 BEHAVIOUR: {osce_behavior}
 VOICE: {tone_instructions}
+REACTIONS: {reactions}
 FACTS: {facts}
 ```
 
@@ -68,6 +69,7 @@ FACTS: {facts}
 | `{osce_behavior}` | `osce_behavior` as compact JSON, without the `voice` object |
 | `{tone_instructions}` | `osce_behavior.voice.tone_instructions` |
 | `{facts}` | `clinical_background.facts` as compact JSON, keeping only `id`, `category`, `patient_says`, `disclosure`, `first_answer`, `reveal_when` (omit keys that are absent) |
+| `{reactions}` | backend-owned: `app/reactions_block.md` plus a persona line from `app/personas.py` |
 
 ## Backend notes
 

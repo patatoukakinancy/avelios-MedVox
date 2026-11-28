@@ -82,6 +82,7 @@ class SessionRelay:
         self._upstream_failed = False
         self._active_response: str | None = None
         self._cancelled: set[str] = set()
+        self._resp_turn: dict[str, int] = {}  # every response id seen -> turn it was created in
         self._audio_item: str | None = None
         self._audio_item_bytes = 0
         self._loop = asyncio.get_running_loop()
@@ -339,26 +340,21 @@ class SessionRelay:
                 self.latency.start_turn("voice", only_if_idle=True)
             elif k == rt.RESPONSE_CREATED:
                 self._active_response = sig.response_id
+                if sig.response_id:
+                    self.latency.bind(sig.response_id)
+                    self._resp_turn[sig.response_id] = self.latency.turns
             elif k == rt.AUDIO_DELTA:
-                self.latency.mark_audio()
+                if self._counts_for_turn(sig.response_id):
+                    self.latency.mark_audio()
                 if sig.item_id != self._audio_item:
                     self._audio_item = sig.item_id
                     self._audio_item_bytes = 0
                 self._audio_item_bytes += sig.n_bytes
             elif k == rt.TEXT_DELTA:
-                self.latency.mark_text()
+                if self._counts_for_turn(sig.response_id):
+                    self.latency.mark_text()
             elif k == rt.RESPONSE_DONE:
-                rt.accumulate_usage(self.usage, sig.usage)
-                if self._active_response == sig.response_id:
-                    self._active_response = None
-                record = self.latency.finish()
-                if record is not None:
-                    await self._send({"type": "latency", **record})
-                    log.info("session %s turn=%d ttfa_ms=%s ttft_ms=%s status=%s", self.session_id, record["turn"], record["ttfa_ms"], record["ttft_ms"], sig.status)
-                    try:
-                        append_jsonl(self.settings.latency_log_path, self.session_id, record)
-                    except OSError as exc:
-                        log.warning("latency log write failed: %s", type(exc).__name__)
+                await self._on_response_done(sig)
             elif k == rt.ERROR:
                 if rt.is_benign_error(sig):
                     return
@@ -367,6 +363,54 @@ class SessionRelay:
                 return
         for m in tr.messages:
             await self._send(m)
+
+    def _counts_for_turn(self, response_id: str | None) -> bool:
+        """Output of an older response (superseded by new speech) must not time the new turn."""
+        return self.latency.owns(response_id, self._resp_turn.keys())
+
+    async def _on_response_done(self, sig: rt.Signal) -> None:
+        rid = sig.response_id
+        rt.accumulate_usage(self.usage, sig.usage)
+        if self._active_response == rid:
+            self._active_response = None
+        cancelled = (rid in self._cancelled) or sig.status == "cancelled"
+        if not cancelled:
+            await self._report_bad_status(sig)
+        owns = self.latency.owns(rid, self._resp_turn.keys())
+        turn = self._resp_turn.pop(rid, None) if rid else None
+        self._cancelled.discard(rid)
+        if owns:
+            record = self.latency.finish(cancelled=cancelled)
+        elif cancelled:
+            # superseded: a newer turn is already running, so only log this response as cancelled
+            record = self.latency.cancelled_record(turn if turn is not None else self.latency.turns)
+        else:
+            log.info("session %s stale response.done ignored for latency (status=%s)", self.session_id, sig.status)
+            return
+        if record is None:
+            return
+        if not record.get("cancelled"):
+            await self._send({"type": "latency", **{k: v for k, v in record.items() if k != "cancelled"}})
+        log.info("session %s turn=%d ttfa_ms=%s ttft_ms=%s cancelled=%s status=%s", self.session_id, record["turn"],
+                 record["ttfa_ms"], record["ttft_ms"], record.get("cancelled"), sig.status)
+        try:
+            append_jsonl(self.settings.latency_log_path, self.session_id, record)
+        except OSError as exc:
+            log.warning("latency log write failed: %s", type(exc).__name__)
+
+    async def _report_bad_status(self, sig: rt.Signal) -> None:
+        """failed / incomplete (not our own cancel) must not be silent. Contract form: error/upstream_error."""
+        if sig.status == "incomplete" and sig.reason == "max_output_tokens":
+            log.warning("session %s response hit max_output_tokens (raise MAX_OUTPUT_TOKENS?)", self.session_id)
+            return
+        if sig.status == "failed":
+            message = sig.message or "the voice service could not answer"
+        elif sig.status == "incomplete":
+            message = rt.sanitize_error_message(f"response cut off ({sig.reason or 'unknown reason'})")
+        else:
+            return
+        log.warning("session %s response %s code=%s reason=%s", self.session_id, sig.status, sig.code, sig.reason)
+        await self._send(error_msg("upstream_error", message[: rt.MAX_ERROR_MESSAGE]))
 
     # ---------- caps ----------
     async def _watchdog(self) -> None:
