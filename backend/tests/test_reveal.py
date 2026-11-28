@@ -297,8 +297,8 @@ def test_session_reveal_cap(harness):
           max_reveals_per_session=1)
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        text_turn(ws)
-        text_turn(ws)
+        text_turn(ws, "What is your blood pressure tablet called?")
+        text_turn(ws, "How many a day do you smoke?")
         end(ws)
     assert [o["ok"] for o in outputs(harness)] == [True, False]
 
@@ -309,7 +309,7 @@ def test_appraise_and_reveal_one_followup_with_delivery(harness):
     setup(harness, Fake([both]))
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        msgs = text_turn(ws, "Smoking like that will kill you within a month.")
+        msgs = text_turn(ws, "Smoking fifteen a day like that will kill you within a month.")
         end(ws)
     outs = outputs(harness)
     assert [o["call_id"] for o in outs] == ["call_a", "call_b"]
@@ -326,7 +326,7 @@ def test_four_reveals_in_one_response(harness):
     setup(harness, Fake([reveal_resp("bp_medication", "statin", "ibuprofen", "alcohol")]))
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        text_turn(ws)
+        text_turn(ws, "What is the tablet called, any cholesterol pills or painkillers, and how much do you drink?")
         end(ws)
     assert [o["ok"] for o in outputs(harness)] == [True, True, True, False]
     assert len(sent(harness, "response.create")) == 2
@@ -413,7 +413,7 @@ def test_is_not_latin(text, expected):
 
 
 def test_reveal_fails_closed_for_non_latin_input():
-    c = ctx(input_not_latin=True)
+    c = ctx(input_not_english=True)
     [r] = one(c, call("smoking"))
     assert r.output == {"ok": False, "note": T.NOT_ENGLISH_NOTE}
     assert "first_answer" in T.NOT_ENGLISH_NOTE and LOCKED["smoking"] not in json.dumps(r.output)

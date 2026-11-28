@@ -5,6 +5,7 @@ Never includes fact `truth`.
 """
 import json
 import logging
+import re
 from pathlib import Path
 
 from .cases import REPO_ROOT
@@ -88,6 +89,18 @@ def is_locked(fact) -> bool:
 def locked_facts(case: PatientCase) -> dict[str, str]:
     """Locked fact id -> patient_says (backend-only; given to the actor only through reveal_fact)."""
     return {f.id: f.patient_says for f in case.clinical_background.facts if is_locked(f)}
+
+
+def locked_first_answers(case: PatientCase) -> dict[str, str]:
+    """Locked fact id -> first_answer, for locked facts that have one (server-authored reply when not asked)."""
+    return {f.id: f.first_answer for f in case.clinical_background.facts if is_locked(f) and f.first_answer}
+
+
+def reveal_patterns(case: PatientCase) -> dict[str, list[re.Pattern]]:
+    """Locked fact id -> compiled reveal_patterns (backend-only). A locked fact without patterns maps to []
+    and can then never be unlocked (fail closed; tests require every locked fact to have patterns)."""
+    return {f.id: [re.compile(p, re.IGNORECASE) for p in (f.reveal_patterns or [])]
+            for f in case.clinical_background.facts if is_locked(f)}
 
 
 def render_prompt(case: PatientCase, template: str | None = None, locked: bool = False) -> str:

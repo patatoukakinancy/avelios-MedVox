@@ -81,6 +81,12 @@
         "reveal_when": {
           "description": "What the student must ask to unlock a specific_follow_up fact.",
           "$ref": "#/$defs/text"
+        },
+        "reveal_patterns": {
+          "description": "Backend-only, never in the prompt. Case-insensitive regexes; the server unlocks a locked fact (specific_follow_up or pertinent_negative) only if the student's last line matches one of them.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/text" }
         }
       },
       "if": {

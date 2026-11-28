@@ -17,7 +17,8 @@ from .config import Settings
 from .latency import LatencyTracker, append_jsonl
 from .models import PatientCase
 from .personas import persona_for
-from .prompt import locked_facts, render_prompt, render_reply_instructions
+from .prompt import (locked_facts, render_prompt, render_reply_instructions,
+                     locked_first_answers, reveal_patterns)
 
 log = logging.getLogger("medvox.session")
 
@@ -27,6 +28,11 @@ SETUP_TIMEOUT_SECONDS = 10.0
 LATENCY_CLIENT_KEYS = ("turn", "ttfa_ms", "ttft_ms", "vad_silence_ms")  # CONTRACT shape of the latency message
 FOLLOWUP_PREFIX = "followup_"
 FUNCTION_OUTPUT_PREFIX = "fco_"
+NOT_ENGLISH_PREFIX = "not_english_"
+# Server-decided reply to a non-English text message (the model does not have to judge the language).
+NOT_ENGLISH_REPLY = ("THIS REPLY ONLY: the student's last message was not in English, and you understand only English. "
+                     "Do not answer it, translate it or guess its meaning, and reveal nothing. Say only: Sorry, I "
+                     "didn't catch that. Could you say it again in English?")
 
 
 class Upstream(Protocol):
@@ -102,7 +108,13 @@ class SessionRelay:
         self._tool_ctx = tools_mod.ToolContext(persona=persona_for(case.patient_id),
                                                max_appraise=settings.max_appraise_per_session,
                                                locked=locked_facts(case),
+                                               patterns=reveal_patterns(case),
+                                               first_answers=locked_first_answers(case),
                                                max_reveals=settings.max_reveals_per_session)
+        self._transcript_ready = asyncio.Event()  # voice: the student's transcript for the current turn arrived
+        self._deferred: set[asyncio.Task] = set()  # response.done handling waiting for that transcript
+        self._committed_at: dict[str, float] = {}  # voice: user audio item id -> committed time
+        self._not_english_seq = 0
         self._epoch = 0  # bumped on every new student input (speech start, interrupt, text.send)
         self._resp_epoch: dict[str, int] = {}
         self._resp_created: dict[str, float] = {}
@@ -296,10 +308,10 @@ class SessionRelay:
                     log.error("session task crashed: %s", type(t.exception()).__name__)
                     self._finish("error")
         finally:
-            for t in tasks:
+            for t in [*tasks, *self._deferred]:
                 t.cancel()
-            if tasks:
-                await asyncio.gather(*tasks, return_exceptions=True)
+            if tasks or self._deferred:
+                await asyncio.gather(*tasks, *self._deferred, return_exceptions=True)
             await self._close_upstream(self.upstream)
             self.upstream = None
             await self._end()
@@ -362,10 +374,12 @@ class SessionRelay:
             self._last_input = self._now()
             self._epoch += 1
             self.latency.start_turn("text")
-            self._tool_ctx.input_not_latin = tools_mod.is_not_latin(text)
-            log.info("session %s text.send chars=%d", self.session_id, len(text))
+            not_english = tools_mod.looks_non_english(text)
+            self._tool_ctx.input_not_english = not_english
+            self._tool_ctx.last_student_text = text
+            log.info("session %s text.send chars=%d not_english=%s", self.session_id, len(text), not_english)
             if await self._up_send(rt.encode_user_text(text.strip())):
-                await self._up_send(rt.encode_response_create())
+                await self._up_send(self._not_english_create() if not_english else rt.encode_response_create())
         elif t == "interrupt":
             played = msg.get("played_ms")
             if isinstance(played, bool) or not isinstance(played, (int, float)) or played < 0:
@@ -416,11 +430,15 @@ class SessionRelay:
             if k == rt.SPEECH_STARTED:
                 self._last_input = self._now()
                 self._epoch += 1
-                self._tool_ctx.input_not_latin = False  # new speech; set again when its transcript arrives
+                self._tool_ctx.input_not_english = False  # new speech; set again when its transcript arrives
+                self._tool_ctx.last_student_text = None
+                self._transcript_ready.clear()
             elif k == rt.SPEECH_STOPPED:
                 self.latency.start_turn("voice")
             elif k == rt.COMMITTED:
                 self.latency.start_turn("voice", only_if_idle=True)
+                if sig.item_id:
+                    self._committed_at[sig.item_id] = self._now()
             elif k == rt.RESPONSE_CREATED:
                 self._active_response = sig.response_id
                 if sig.response_id:
@@ -446,7 +464,10 @@ class SessionRelay:
                 if self._counts_for_turn(sig.response_id):
                     self.latency.mark_text()
             elif k == rt.RESPONSE_DONE:
-                await self._on_response_done(sig)
+                if self._needs_transcript(sig):
+                    self._defer_response_done(sig)
+                else:
+                    await self._on_response_done(sig)
             elif k == rt.ERROR:
                 if rt.is_benign_error(sig):
                     return
@@ -459,12 +480,57 @@ class SessionRelay:
             if m.get("type") == "transcript.final" and m.get("role") == "user" and isinstance(m.get("text"), str):
                 # voice: the transcript may arrive before the tool call (best effort; text mode sets it on send)
                 if self.mode == "voice":
-                    self._tool_ctx.input_not_latin = tools_mod.is_not_latin(m["text"])
+                    self._tool_ctx.input_not_english = tools_mod.looks_non_english(m["text"])
+                    self._log_transcript_lag(m.get("item_id"))
+                    self._tool_ctx.last_student_text = m["text"]
+                    self._transcript_ready.set()
             await self._send(m)
 
     def _counts_for_turn(self, response_id: str | None) -> bool:
         """Output of an older response (superseded by new speech) must not time the new turn."""
         return self.latency.owns(response_id, self._resp_turn.keys())
+
+    def _not_english_create(self) -> dict:
+        tool_choice = "none" if self._followup_tool_choice else None
+        self._not_english_seq += 1
+        return rt.encode_response_create(self._base_prompt + "\n\n" + NOT_ENGLISH_REPLY, tool_choice,
+                                         f"{NOT_ENGLISH_PREFIX}{self._not_english_seq}")
+
+    def _log_transcript_lag(self, item_id: str | None) -> None:
+        """Voice: audio committed -> transcript completed (decides whether classifying before the reply pays)."""
+        t = self._committed_at.pop(item_id, None) if item_id else None
+        if t is None:
+            return
+        lag = round((self._now() - t) * 1000)
+        self.latency.mark_transcript_lag(lag)
+        log.info("session %s transcript_lag_ms=%d", self.session_id, lag)
+
+    def _needs_transcript(self, sig: rt.Signal) -> bool:
+        """Voice: a reveal_fact call arrived before the student's transcript (the reveal gate needs it)."""
+        return (self.mode == "voice" and self._tools_on and self._tool_ctx.last_student_text is None
+                and self.settings.transcript_wait_ms > 0
+                and any(c.get("name") == "reveal_fact" for c in sig.function_calls or []))
+
+    def _defer_response_done(self, sig: rt.Signal) -> None:
+        """Handle this response.done once the transcript arrives (or after transcript_wait_ms), without
+        blocking the upstream loop that delivers the transcript. Same as the done arriving a little later."""
+        self._tool_started.pop(sig.response_id, None)  # the wait must not trip the tool timeout
+        task = asyncio.create_task(self._deferred_response_done(sig))
+        self._deferred.add(task)
+        task.add_done_callback(self._deferred.discard)
+
+    async def _deferred_response_done(self, sig: rt.Signal) -> None:
+        start = self._now()
+        try:
+            await asyncio.wait_for(self._transcript_ready.wait(), self.settings.transcript_wait_ms / 1000)
+        except asyncio.TimeoutError:
+            pass
+        log.info("session %s reveal waited %d ms for transcript (arrived=%s)", self.session_id,
+                 round((self._now() - start) * 1000), self._tool_ctx.last_student_text is not None)
+        try:
+            await self._on_response_done(sig)
+        except Exception as exc:  # a bug here must not leave the turn hanging silently
+            log.error("session %s deferred response.done failed: %s", self.session_id, type(exc).__name__)
 
     async def _on_response_done(self, sig: rt.Signal) -> None:
         rid = sig.response_id
@@ -592,6 +658,14 @@ class SessionRelay:
         """Errors caused by our own control events are handled here, never shown to the client.
         Follow-up rejected: retry without tool_choice (UNVERIFIED field), then bare."""
         eid = sig.event_id or ""
+        if eid.startswith(NOT_ENGLISH_PREFIX):
+            if self._followup_tool_choice:
+                self._followup_tool_choice = False
+                log.warning("session %s not-English reply rejected (code=%s); retrying without tool_choice",
+                            self.session_id, sig.code)
+                await self._up_send(self._not_english_create())
+                return True
+            return False
         if eid.startswith(FUNCTION_OUTPUT_PREFIX):
             log.warning("session %s function_call_output rejected: code=%s", self.session_id, sig.code)
             return True

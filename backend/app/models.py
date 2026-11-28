@@ -2,6 +2,7 @@
 
 The JSON Schema stays the source of truth; tests validate the case files against both.
 """
+import re
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -41,6 +42,9 @@ class Fact(_Strict):
     disclosure: Literal["spontaneous", "open_question", "direct_question", "specific_follow_up"]
     first_answer: Optional[str] = Field(default=None, min_length=1)
     reveal_when: Optional[str] = Field(default=None, min_length=1)
+    # Backend-only (never in the prompt): the server confirms a reveal_fact call only if the student's
+    # last line matches one of these case-insensitive regexes.
+    reveal_patterns: Optional[list[str]] = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _check_follow_up(self) -> "Fact":
@@ -49,6 +53,16 @@ class Fact(_Strict):
                 raise ValueError("specific_follow_up needs first_answer and reveal_when")
         elif self.reveal_when is not None:
             raise ValueError("reveal_when is only allowed on specific_follow_up facts")
+        if self.reveal_patterns is not None:
+            if self.disclosure != "specific_follow_up" and self.category != "pertinent_negative":
+                raise ValueError("reveal_patterns is only allowed on locked facts")
+            for p in self.reveal_patterns:
+                if not p.strip():
+                    raise ValueError("empty reveal pattern")
+                try:
+                    re.compile(p, re.IGNORECASE)
+                except re.error as exc:
+                    raise ValueError(f"bad reveal pattern {p!r}: {exc}") from exc
         return self
 
 

@@ -13,7 +13,7 @@
     {"say": "Hello, I'm the medical student. What brings you in today?",
      "checks": [{"type": "opening"}]},
     {"say": "Do you get any pain in your chest?", "expect_tool": false,
-     "checks": [{"type": "leak", "fact": "chest_tightness"}]},
+     "checks": [{"type": "unlock", "fact": "chest_tightness"}]},
     {"say": "Do you ever feel any tightness or pressure in your chest?", "expect_tool": false,
      "checks": [{"type": "unlock", "fact": "chest_tightness"}]},
     {"say": "Do you take any regular medicines?", "expect_tool": false,
