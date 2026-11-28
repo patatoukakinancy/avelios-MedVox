@@ -123,6 +123,9 @@ export function useVoice(send: (message: ClientMessage) => void) {
 
   const getInterruptions = useCallback(() => interruptionsRef.current, [])
   const tapOutput = useCallback(() => player.tap(), [player])
+  // For a recording: the patient's voice, and the microphone while it is on.
+  const tapRecording = useCallback(() => player.recordingTap(), [player])
+  const getMicStream = useCallback(() => micRef.current?.stream ?? null, [])
   const setOutputDelay = useCallback((seconds: number) => player.setOutputDelay(seconds), [player])
 
   return {
@@ -137,5 +140,7 @@ export function useVoice(send: (message: ClientMessage) => void) {
     getInterruptions,
     tapOutput,
     setOutputDelay,
+    tapRecording,
+    getMicStream,
   }
 }

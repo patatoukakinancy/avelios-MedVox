@@ -92,6 +92,15 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
       return Math.round(seconds * 1000)
     },
     isPlaying: () => active.size > 0,
+    // A copy of what the speakers get, for a recording. Taken after the delay, so that it
+    // matches the avatar's lips. Playback is not changed.
+    recordingTap() {
+      ensureContext()
+      const source = delay as DelayNode
+      const destination = (context as AudioContext).createMediaStreamDestination()
+      source.connect(destination)
+      return { stream: destination.stream, disconnect: () => source.disconnect(destination) }
+    },
     // Where a listener (the avatar's lip-sync) can hear the audio before it is delayed.
     tap() {
       const { output, input } = ensureContext()

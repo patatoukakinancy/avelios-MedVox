@@ -1,13 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent, type UIEvent } from 'react'
 import { Avatar } from '../components/Avatar'
+import { CallControls } from '../components/CallControls'
+import { CallNotes } from '../components/CallNotes'
 import { CallStage } from '../components/CallStage'
 import { Debrief } from '../components/Debrief'
+import { RecordingList } from '../components/RecordingList'
 import { SessionSummary } from '../components/SessionSummary'
-import { VoiceControls } from '../components/VoiceControls'
 import { formatClock } from '../format'
 import type { PatientSummary, SessionMode } from '../protocol'
 import { transportKind } from '../session/selectTransport'
 import { useSession } from '../session/useSession'
+import { useCallRecorder } from '../video/useCallRecorder'
+import { useCamera } from '../video/useCamera'
 
 interface Props {
   patient: PatientSummary
@@ -45,6 +49,10 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
   // A live voice consultation shows no text; the transcript appears once it has ended.
   const showCall = activeMode === 'voice' && !ended
   const showForm = ready && (activeMode === 'text' || typing)
+  // The camera is only ever on during a running voice call.
+  const camera = useCamera(showCall && ready)
+  const recorder = useCallRecorder(session.voice, patient.patient_id, showCall && ready)
+  const callPictureRef = useRef<HTMLDivElement>(null)
   const emptyHint =
     ready && session.transcript.length === 0
       ? activeMode === 'voice' && !typing
@@ -55,6 +63,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
   const transcriptRef = useRef<HTMLOListElement>(null)
   // Follow new messages unless the student has scrolled up to read earlier ones.
   const followRef = useRef(true)
+  const micButtonRef = useRef<HTMLButtonElement>(null)
 
   // Runs after every render: status messages below the list also change its height.
   useLayoutEffect(() => {
@@ -67,6 +76,15 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
     followRef.current = scrollHeight - scrollTop - clientHeight < 40
   }
 
+  function toggleRecording() {
+    if (recorder.kind) {
+      recorder.stop()
+      return
+    }
+    // With the camera off, only sound is recorded.
+    recorder.start(camera.state === 'on' ? 'video' : 'audio', () => callPictureRef.current)
+  }
+
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault()
     const text = draft.trim()
@@ -76,10 +94,19 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
     setDraft('')
   }
 
-  function typeInstead() {
+  function toggleTyping() {
     // An open microphone in a noisy room would keep interrupting the patient.
-    if (session.voice.micState !== 'off') session.voice.turnMicOff()
-    setTyping(true)
+    if (!typing && session.voice.micState !== 'off') session.voice.turnMicOff()
+    setTyping(!typing)
+  }
+
+  function toggleMic() {
+    if (session.voice.micState === 'on') {
+      session.voice.turnMicOff()
+      return
+    }
+    setTyping(false)
+    void session.voice.startMic()
   }
 
   return (
@@ -101,13 +128,15 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
               {formatClock(elapsed)}
             </span>
           )}
-          {ready ? (
-            <button className="danger" onClick={session.endSession}>
-              End consultation
-            </button>
-          ) : (
+          {!ready && (
             <button className="secondary" onClick={onExit}>
               Back to patients
+            </button>
+          )}
+          {/* In a voice call, the red button in the call bar ends the consultation. */}
+          {ready && !showCall && (
+            <button className="danger" onClick={session.endSession}>
+              End consultation
             </button>
           )}
         </div>
@@ -121,6 +150,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
             responseTimes={session.responseTimes}
             onRestart={onRestart}
           />
+          <RecordingList recordings={recorder.recordings} />
           <Debrief patientId={patient.patient_id} transcript={session.transcript} />
         </>
       )}
@@ -133,7 +163,25 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
           live={ready}
           sex={card.sex}
           hint={emptyHint}
-        />
+          cameraStream={camera.stream}
+          recording={recorder.kind}
+          frameRef={callPictureRef}
+          micRef={micButtonRef}
+        >
+          {ready && (
+            <CallControls
+              voice={session.voice}
+              camera={camera}
+              recorder={recorder}
+              micRef={micButtonRef}
+              typing={typing}
+              onToggleMic={toggleMic}
+              onToggleTyping={toggleTyping}
+              onToggleRecording={toggleRecording}
+              onEnd={session.endSession}
+            />
+          )}
+        </CallStage>
       ) : (
         <ol className="transcript" aria-live="polite" ref={transcriptRef} onScroll={handleScroll}>
           {emptyHint && <li className="empty">{emptyHint}</li>}
@@ -147,15 +195,18 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
         </ol>
       )}
 
+      {showCall && ready && (
+        <CallNotes voice={session.voice} cameraOn={camera.state === 'on'} recording={recorder.kind} />
+      )}
+
+      {!ended && <RecordingList recordings={recorder.recordings} />}
+
       {session.status === 'connecting' && <p className="muted">Connecting…</p>}
       {session.error && <p role="alert">{session.error}</p>}
       {voiceFellBack && ready && (
         <p role="alert">Voice is unavailable right now, so this consultation is in text.</p>
       )}
 
-      {ready && activeMode === 'voice' && !typing && (
-        <VoiceControls voice={session.voice} ready={ready} onTypeInstead={typeInstead} />
-      )}
       {showForm && (
         <form onSubmit={handleSubmit}>
           <input
@@ -168,11 +219,6 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
           <button type="submit" disabled={!canSend || !draft.trim()}>
             Send
           </button>
-          {activeMode === 'voice' && (
-            <button type="button" className="secondary" onClick={() => setTyping(false)}>
-              Use microphone
-            </button>
-          )}
         </form>
       )}
     </main>

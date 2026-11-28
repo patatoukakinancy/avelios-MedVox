@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listPatients } from '../api/patients'
-import { Avatar } from '../components/Avatar'
+import { PatientPortrait } from '../components/PatientPortrait'
 import type { PatientSummary, SessionMode } from '../protocol'
 
 const MODES: { value: SessionMode; label: string }[] = [
@@ -54,7 +54,7 @@ export function PatientSelect({ mode, onModeChange, onStart }: Props) {
           return (
             <li key={patient.patient_id} className="card">
               <div className="identity">
-                <Avatar name={card.display_name} />
+                <PatientPortrait patientId={patient.patient_id} name={card.display_name} />
                 <div>
                   <h2>{card.display_name}</h2>
                   <p className="muted">
