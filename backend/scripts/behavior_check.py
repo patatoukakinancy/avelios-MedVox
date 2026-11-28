@@ -26,7 +26,7 @@ Script file format (all optional fields may be left out):
              "repeat_of": turn_number}]        # check "not-repeat": FAIL if token-set (Jaccard) similarity
                                                #   to that earlier turn's reply is >= REPEAT_MAX_SIMILARITY
   "self-contradiction" runs on every turn that has an unlock check (or a "subject").
-  "no-stage-directions" runs on every reply: FAIL on "(", "[", "*" or the word "sighs".
+  "no-stage-directions" runs on every reply: FAIL on "(", "[", "*" or the words "sighs" / "pause" (spoken stage words).
   "no-parroting" (global): FAIL if a PARROT_PATTERNS phrase appears in >= PARROT_MAX_REPLIES replies.
   Director (actor + appraise tool):
     turn field "expect_tool": true | false | "any"  -> check "director": the relay sent a
@@ -85,7 +85,7 @@ DENIAL_RES = [re.compile(p) for p in (
     r"\bnothing else\b", r"\b(?:i )?don't take anything else\b", r"\bno,? i (?:don't|haven't|never)\b")]
 # "not really" only counts as a denial in the same sentence as a subject keyword.
 SAME_SENTENCE_DENIAL_RE = re.compile(r"\bnot really\b")
-STAGE_DIRECTION_RE = re.compile(r"[(\[*]|\bsighs\b")
+STAGE_DIRECTION_RE = re.compile(r"[(\[*]|\bsighs\b|\b(?:long |short )?pause\b")
 # A reply 1 and 2 turns after a "bad_news" turn should show the news has not been forgotten.
 WORRY_LEXICON = [
     "worried", "worry", "worrying", "scared", "afraid", "frightened", "month", "die", "dying", "what will",

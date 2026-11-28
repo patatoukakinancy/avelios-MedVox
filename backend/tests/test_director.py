@@ -91,10 +91,12 @@ def test_reply_instructions_keep_full_prompt(pid):
     assert d.delivery in tail and d.content_hint in tail
     assert out == render_reply_instructions(base, d.delivery, d.content_hint)
     assert out.endswith("Never name your feeling and never describe what your voice or body is doing; just speak. "
+                        "Never say stage words like 'pause' or 'long pause': just leave the silence. "
                         "At most two short sentences, under 20 words in total. Stay the patient.")
     assert render_reply_instructions("B", "flat") == (
         "B\n\nDELIVERY FOR THIS REPLY ONLY: flat. Never name your feeling and never describe what your voice or "
-        "body is doing; just speak. At most two short sentences, under 20 words in total. Stay the patient.")
+        "body is doing; just speak. Never say stage words like 'pause' or 'long pause': just leave the silence. "
+        "At most two short sentences, under 20 words in total. Stay the patient.")
 
 
 # M2b: the actor reads these strings and narrated them live ("I'm shocked and..."), so they describe only

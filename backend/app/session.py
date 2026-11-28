@@ -17,6 +17,7 @@ from .config import Settings
 from .latency import LatencyTracker, append_jsonl
 from .ledger import build_ledger
 from .models import PatientCase
+from .mood import MAX_NOTES, Mood, MoodChange
 from .personas import persona_for
 from .prompt import (locked_facts, render_prompt, render_reply_instructions,
                      locked_first_answers, reveal_patterns)
@@ -30,6 +31,8 @@ LATENCY_CLIENT_KEYS = ("turn", "ttfa_ms", "ttft_ms", "vad_silence_ms")  # CONTRA
 FOLLOWUP_PREFIX = "followup_"
 FUNCTION_OUTPUT_PREFIX = "fco_"
 NOT_ENGLISH_PREFIX = "not_english_"
+MOOD_NOTE_PREFIX = "mood_note_"
+MOOD_SPEED_PREFIX = "mood_speed_"
 # Server-decided reply to a non-English text message (the model does not have to judge the language).
 NOT_ENGLISH_REPLY = ("THIS REPLY ONLY: the student's last message was not in English, and you understand only English. "
                      "Do not answer it, translate it or guess its meaning, and reveal nothing. Say only: Sorry, I "
@@ -129,6 +132,16 @@ class SessionRelay:
         self._fco_seq = 0
         self._rounds_turn = -1
         self._rounds = 0
+        # ---- mood (app/mood.py): append-only system notes, voice output speed ----
+        self._mood = Mood(persona_for(case.patient_id))
+        self._mood_note_sent = self._mood.note()  # baseline: nothing to send until the mood changes
+        self._mood_speed_sent = 1.0
+        self._mood_seq = 0
+        self._mood_notes = 0
+        self._mood_notes_ok = True  # False once the API rejected a note
+        self._mood_speed_ok = settings.mood_speed_enabled  # False once the API rejected a speed update
+        self._resp_mood_ver: dict[str, int] = {}  # response id -> mood.version at response.created
+        self._typed_echo: list[str] = []  # voice: typed lines whose user transcript echo is still to come
 
     # ---------- helpers ----------
     def _now(self) -> float:
@@ -382,7 +395,20 @@ class SessionRelay:
             self._tool_ctx.input_not_english = not_english
             self._tool_ctx.last_student_text = text
             log.info("session %s text.send chars=%d not_english=%s", self.session_id, len(text), not_english)
+            barge = change = None
+            if self.settings.mood_enabled:  # in-memory only: no await before the user item
+                if self._active_response is not None and self._active_response not in self._cancelled:
+                    barge = self._mood.on_barge_in(self._now())
+                if not not_english:
+                    change = self._mood.on_student_text(text)
             if await self._up_send(rt.encode_user_text(text.strip())):
+                if self.mode == "voice":
+                    # its echo comes back as a user transcript.final: already classified here, not twice
+                    self._typed_echo.append(text.strip())
+                if self.settings.mood_enabled:
+                    await self._emit_mood(barge)
+                    await self._emit_mood(change)
+                    await self._mood_flush()
                 await self._up_send(self._not_english_create() if not_english else rt.encode_response_create())
         elif t == "interrupt":
             played = msg.get("played_ms")
@@ -405,6 +431,11 @@ class SessionRelay:
             heard = min(played_ms, self._audio_item_bytes // rt.AUDIO_BYTES_PER_MS)
             await self._up_send(rt.encode_truncate(self._audio_item, heard))
             log.info("session %s truncate audio_end_ms=%d", self.session_id, heard)
+        if self.settings.mood_enabled:
+            if self._audio_item and played_ms < self._audio_item_bytes // rt.AUDIO_BYTES_PER_MS:
+                await self._emit_mood(self._mood.on_barge_in(self._now()))
+            if self._active_response is None:
+                await self._mood_flush()
 
     # ---------- upstream -> client ----------
     async def _upstream_loop(self) -> None:
@@ -437,6 +468,9 @@ class SessionRelay:
                 self._tool_ctx.input_not_english = False  # new speech; set again when its transcript arrives
                 self._tool_ctx.last_student_text = None
                 self._transcript_ready.clear()
+                if (self.settings.mood_enabled and self._active_response
+                        and self._active_response not in self._cancelled and self._audio_item_bytes > 0):
+                    await self._emit_mood(self._mood.on_barge_in(self._now()))
             elif k == rt.SPEECH_STOPPED:
                 self.latency.start_turn("voice")
             elif k == rt.COMMITTED:
@@ -450,6 +484,7 @@ class SessionRelay:
                     self._resp_turn[sig.response_id] = self.latency.turns
                     self._resp_epoch[sig.response_id] = self._epoch
                     self._resp_created[sig.response_id] = self._now()
+                    self._resp_mood_ver[sig.response_id] = self._mood.version
                     if self._followup_pending is not None:
                         self._followup_ids.add(sig.response_id)
                         self._followup_pending = None
@@ -483,11 +518,19 @@ class SessionRelay:
         for m in tr.messages:
             if m.get("type") == "transcript.final" and m.get("role") == "user" and isinstance(m.get("text"), str):
                 # voice: the transcript may arrive before the tool call (best effort; text mode sets it on send)
-                if self.mode == "voice":
+                if self.mode == "voice" and m["text"] in self._typed_echo:
+                    self._typed_echo.remove(m["text"])  # typed in a voice session: handled at text.send
+                elif self.mode == "voice":
                     self._tool_ctx.input_not_english = tools_mod.looks_non_english(m["text"])
                     self._log_transcript_lag(m.get("item_id"))
                     self._tool_ctx.last_student_text = m["text"]
                     self._transcript_ready.set()
+                    if self.settings.mood_enabled:
+                        # mid-reply transcript: affects the NEXT reply; flushed now only if no response is active
+                        if not self._tool_ctx.input_not_english:
+                            await self._emit_mood(self._mood.on_student_text(m["text"]))
+                        if self._active_response is None:
+                            await self._mood_flush()
             elif m.get("type") == "transcript.final" and m.get("role") == "patient" and isinstance(m.get("text"), str):
                 self._check_ledger(m["text"])
             await self._send(m)
@@ -549,6 +592,16 @@ class SessionRelay:
             log.error("session %s deferred response.done failed: %s", self.session_id, type(exc).__name__)
 
     async def _on_response_done(self, sig: rt.Signal) -> None:
+        outcome = await self._response_done_inner(sig)
+        if self.settings.mood_enabled:
+            ver = self._resp_mood_ver.pop(sig.response_id, None)
+            if outcome == "reply" and sig.spoke:
+                await self._emit_mood(self._mood.on_reply_done(carried=(ver == self._mood.version)))
+            if outcome != "followup" and self._active_response is None:
+                await self._mood_flush()
+
+    async def _response_done_inner(self, sig: rt.Signal) -> str:
+        """Returns "followup" | "reply" (this turn's own, not cancelled) | "cancelled" | "stale"."""
         rid = sig.response_id
         rt.accumulate_usage(self.usage, sig.usage)
         if self._active_response == rid:
@@ -568,7 +621,7 @@ class SessionRelay:
             if await self._on_tool_calls(sig, cancelled, timed_out, is_followup, owns, created, epoch):
                 self._resp_turn.pop(rid, None)
                 self._cancelled.discard(rid)
-                return  # the turn continues in the follow-up response
+                return "followup"  # the turn continues in the follow-up response
         turn = self._resp_turn.pop(rid, None) if rid else None
         self._cancelled.discard(rid)
         if owns:
@@ -578,9 +631,10 @@ class SessionRelay:
             record = self.latency.cancelled_record(turn if turn is not None else self.latency.turns)
         else:
             log.info("session %s stale response.done ignored for latency (status=%s)", self.session_id, sig.status)
-            return
+            return "stale"
+        outcome = "reply" if owns and not cancelled else "cancelled" if cancelled else "stale"
         if record is None:
-            return
+            return outcome
         if not record.get("cancelled"):
             await self._send({"type": "latency", **{k: record.get(k) for k in LATENCY_CLIENT_KEYS}})
         log.info("session %s turn=%d ttfa_ms=%s ttft_ms=%s cancelled=%s status=%s", self.session_id, record["turn"],
@@ -589,6 +643,7 @@ class SessionRelay:
             append_jsonl(self.settings.latency_log_path, self.session_id, record)
         except OSError as exc:
             log.warning("latency log write failed: %s", type(exc).__name__)
+        return outcome
 
     async def _report_bad_status(self, sig: rt.Signal) -> None:
         """failed / incomplete (not our own cancel) must not be silent. Contract form: error/upstream_error."""
@@ -603,6 +658,32 @@ class SessionRelay:
             return
         log.warning("session %s response %s code=%s reason=%s", self.session_id, sig.status, sig.code, sig.reason)
         await self._send(error_msg("upstream_error", message[: rt.MAX_ERROR_MESSAGE]))
+
+    # ---------- mood ----------
+    async def _emit_mood(self, change: MoodChange | None) -> None:
+        if change is None:
+            return
+        await self._send({"type": "patient_state", "emotion": change.emotion, "intensity": change.intensity,
+                          "trigger": change.trigger})
+        log.info("session %s mood emotion=%s intensity=%d trigger=%s", self.session_id, change.emotion,
+                 change.intensity, change.trigger)  # enums only, never text
+
+    async def _mood_flush(self) -> None:
+        """Send the current note (one append-only system item) and, in voice, the output speed, if changed.
+        Callers flush only when no response is active (speed may change only between model turns)."""
+        if not self.settings.mood_enabled:
+            return
+        n = self._mood.note()
+        if n != self._mood_note_sent and self._mood_notes_ok and self._mood_notes < MAX_NOTES:
+            self._mood_seq += 1
+            await self._up_send(rt.encode_system_note(n, f"{MOOD_NOTE_PREFIX}{self._mood_seq}"))
+            self._mood_note_sent = n
+            self._mood_notes += 1
+        if self.mode == "voice" and self._mood_speed_ok:
+            s = self._mood.speed()
+            if s != self._mood_speed_sent:
+                await self._up_send(rt.encode_speed_update(s, f"{MOOD_SPEED_PREFIX}{self._mood_seq}"))
+                self._mood_speed_sent = s
 
     # ---------- tool turns (actor + director) ----------
     async def _on_tool_calls(self, sig: rt.Signal, cancelled: bool, timed_out: bool, is_followup: bool,
@@ -642,8 +723,11 @@ class SessionRelay:
         directives = [r.directive for _, r in results if r.directive is not None]
         directive = max(directives, key=lambda d: d.intensity) if directives else None
         if directive is not None:
-            await self._send({"type": "patient_state", "emotion": directive.emotion,
-                              "intensity": directive.intensity, "trigger": "appraise"})
+            if self.settings.mood_enabled:
+                await self._emit_mood(self._mood.on_directive(directive))
+            else:
+                await self._send({"type": "patient_state", "emotion": directive.emotion,
+                                  "intensity": directive.intensity, "trigger": "appraise"})
         if owns:
             self.latency.mark_tool(len(calls), tool_ms)  # counted in this turn's latency record either way
             if sig.spoke and calls:
@@ -660,6 +744,8 @@ class SessionRelay:
         self._rounds += 1
         instructions = (render_reply_instructions(self._base_prompt, directive.delivery, directive.content_hint)
                         if directive is not None else None)
+        if self.settings.mood_enabled:
+            await self._mood_flush()
         await self._send_followup(instructions)
         return True
 
@@ -674,6 +760,15 @@ class SessionRelay:
         """Errors caused by our own control events are handled here, never shown to the client.
         Follow-up rejected: retry without tool_choice (UNVERIFIED field), then bare."""
         eid = sig.event_id or ""
+        if eid.startswith(MOOD_SPEED_PREFIX):
+            self._mood_speed_ok = False
+            log.warning("session %s mood speed update rejected (code=%s); no more speed updates", self.session_id,
+                        sig.code)
+            return True
+        if eid.startswith(MOOD_NOTE_PREFIX):
+            self._mood_notes_ok = False
+            log.warning("session %s mood note rejected (code=%s); no more notes", self.session_id, sig.code)
+            return True
         if eid.startswith(NOT_ENGLISH_PREFIX):
             if self._followup_tool_choice:
                 self._followup_tool_choice = False

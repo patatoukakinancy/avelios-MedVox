@@ -39,6 +39,9 @@ class Settings:
     max_reveals_per_session: int = 20
     # Voice: a reveal_fact call that arrives before the student's transcript waits this long for it (then fails closed).
     transcript_wait_ms: int = 800
+    # Server-side mood (app/mood.py): append-only system notes; MOOD_SPEED adds voice output speed (voice only).
+    mood_enabled: bool = True
+    mood_speed_enabled: bool = True
     debug_events: bool = False  # debug.hello / debug.reveal to the client (fact ids!): behavior_check only, never demo
     # POST /evaluate (Responses API). Empty eval_model -> evaluation_failed.
     eval_model: str = ""
@@ -138,6 +141,8 @@ def get_settings() -> Settings:
         reveal_tool_enabled=_bool("REVEAL_TOOL_ENABLED", True),
         max_reveals_per_session=max(0, _num("MAX_REVEALS_PER_SESSION", 20, int)),
         transcript_wait_ms=max(0, _num("TRANSCRIPT_WAIT_MS", 800, int)),
+        mood_enabled=_bool("MOOD_ENABLED", True),
+        mood_speed_enabled=_bool("MOOD_SPEED", True),
         debug_events=_bool("DEBUG_EVENTS", False),
         eval_model=_str("EVAL_MODEL"),
         eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),

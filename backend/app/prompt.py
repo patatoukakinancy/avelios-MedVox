@@ -64,6 +64,7 @@ def render_reply_instructions(base: str, delivery: str, content_hint: str = "") 
 
 
 REPLY_RULES = ("Never name your feeling and never describe what your voice or body is doing; just speak. "
+               "Never say stage words like 'pause' or 'long pause': just leave the silence. "
                "At most two short sentences, under 20 words in total. Stay the patient.")
 
 

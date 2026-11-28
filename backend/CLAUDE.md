@@ -36,6 +36,9 @@
   invented_* value=.. fact_id=..` and `ledger replies=N violations=M locked_leaks=K` at session end ("0 leaks in N turns").
   Numbers that also occur elsewhere in the case are not flagged; medicine names are the strong signal.
 - P2 voice (classify before replying, no tools) rejected: measured transcript_lag_ms median ~314 ms (286-405, n=10) > 300.
+- Mood (app/mood.py, pure): appraise + student-line regex + barge-in bursts + decay -> one append-only system note
+  per change ("NOTE FOR YOUR NEXT ANSWERS"), voice speed via session.update between turns; instructions never change.
+  `patient_state` on every change. MOOD_ENABLED / MOOD_SPEED kill switches. Never unlocks facts.
 - Barge-in: cancel + truncate to heard audio; output of a cancelled response (incl. final transcript) is dropped.
 - POST /evaluate: model returns item_id -> turn|null only; section/label/critical come from rubric.json; `hint` is
   model-only. Needs EVAL_MODEL; any failure is 502 evaluation_failed. Verified: 12/12 identical runs.

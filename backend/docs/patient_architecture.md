@@ -175,6 +175,20 @@ Before the model sees tools, the backend marks each student input as non-Latin s
 the transcript can arrive after the tool call). While set, `reveal_fact` fails closed with a note telling the actor to say
 only "Sorry, I didn't catch that. Could you say it again in English?".
 
+### 6.4 Mood (`backend/app/mood.py`, server-side, no LLM)
+- A pure state machine per session (emotion, intensity 0 to 3, delivery), fed by appraise directives, a regex classifier
+  of the student's line (rushed, empathy, reassurance, apology, worries, loss, embarrassing, closing; per-persona
+  reaction table), repeated barge-ins (2 within 30 s) and decay over carried replies (hold per level; embarrassed returns
+  to neutral after one reply).
+- Session instructions never change per turn (prompt cache, VAD race). Each mood change is ONE append-only system
+  message `NOTE FOR YOUR NEXT ANSWERS ...` (speech style only, never facts; max 40 per session). Voice also gets an
+  output-speed `session.update` (0.85 to 1.15, never voice/format) between turns. Kill switches: `MOOD_ENABLED`, `MOOD_SPEED`.
+- Text: classified on `text.send`, the note goes in before that turn's `response.create`. Voice: the transcript arrives
+  mid-reply, so it affects the NEXT reply; notes and speed are flushed only when no response is active.
+- A reply "carried" the mood only if the mood did not change while it was generated; only carried replies decay.
+- Kind words set `opened_up`, which only adds a sentence to the note; it never unlocks facts (the reveal gate decides).
+- The client gets `patient_state {emotion, intensity, trigger: appraise|student|barge_in|decay}` on every change.
+
 ## 7. Turn-taking and audio (voice mode)
 
 - Server-side VAD (`threshold`, `silence_duration_ms`, `prefix_padding_ms` from env, defaults 0.5 / 500 / 300). The
