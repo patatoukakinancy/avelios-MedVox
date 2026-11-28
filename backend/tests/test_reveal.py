@@ -383,3 +383,13 @@ def test_silent_call_wording():
     for d in (T.APPRAISE_DESCRIPTION, T.REVEAL_DESCRIPTION):
         assert "immediately and silently" in d and "let me think" in d
     assert "immediately and silently" in LOCKED_RULES and "not sure" not in LOCKED_RULES.lower()
+
+
+def test_p1_p3_p4_wording():
+    assert "first_answer is your complete answer to any general question" in LOCKED_RULES
+    assert "only when the student asks for the exact detail named in its reveal_when" in LOCKED_RULES
+    assert "mood, sleep, sex or other private matters" in T.APPRAISE_DESCRIPTION
+    assert "Private topics named in a reveal_when (sexual health, mood, sleep) still need the call" in T.REVEAL_DESCRIPTION
+    assert T.REVEAL_NOTE.startswith("This is now what you know and it replaces first_answer")
+    for pid in ("case_01", "case_02"):  # P1 only touches the locked prompt
+        assert "first_answer is your complete answer" not in render_prompt(load_case(pid))

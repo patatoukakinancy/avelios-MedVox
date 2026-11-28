@@ -15,13 +15,17 @@
      - `VAD_SILENCE_MS=500`
      - `VAD_PREFIX_PADDING_MS=300`
      - `REASONING_EFFORT=minimal`. Set it to `none` to omit reasoning.
-     - `CORS_ORIGINS`: comma-separated allowed origins for the REST routes (`GET /patients`). Empty or unset means `http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000`. A wildcard `*` is ignored.
+     - `EVAL_MODEL`: model for `POST /evaluate` (Responses API with strict JSON schema), for example `gpt-6-luna`. Empty means the route answers 502 `evaluation_failed` and the frontend shows no debrief. The key must be allowed to use this model too.
+     - `EVAL_TIMEOUT_SECONDS=20` (capped at 25; the frontend waits 30). No retries.
+     - `EVAL_REASONING_EFFORT=low`. Set it to `none` to omit the field. Use a value the model accepts.
+     - `EVAL_MAX_OUTPUT_TOKENS=2000` (includes reasoning tokens).
+     - `CORS_ORIGINS`: comma-separated allowed origins for the REST routes (`GET /patients`, `POST /evaluate`). Empty or unset means `http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000`. A wildcard `*` is ignored.
 5. `python scripts/check_env.py` prints only whether each key is set, never its value.
 6. `python -m pytest -q` runs offline against a fake upstream.
 
 ## Run
 - `uvicorn app.main:app --reload`
-- REST: `GET /patients`
+- REST: `GET /patients`, `POST /evaluate` (checklist in `backend/rubric.json`; `hint` is model-only and never returned)
 - WebSocket: `/ws/session?patient_id=case_01&mode=voice|text`. The protocol is in `../CONTRACT.md`.
 
 ## Smoke test (second window, server running)
@@ -29,6 +33,10 @@
 - Several turns in one session: repeat `--text`. Each turn appends a line to `backend/logs/latency.jsonl`.
 - Busy check: start one smoke test with `--hold 20`, then start a second one while it runs. The second gets `error busy`.
 - Every latency line shows `vad_silence_ms`. For voice turns, perceived latency = `ttfa_ms + vad_silence_ms`.
+
+## Evaluation check (server running, costs one model call per transcript and repeat)
+- `python scripts/eval_check.py`: 4 fixed transcripts, prints expected vs got per item, exits 1 on any mismatch.
+- `python scripts/eval_check.py --repeat 3`: same, three times, and reports items whose turn changed between runs.
 
 ## Session behaviour
 - Only one session can be active at a time.

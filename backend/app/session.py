@@ -165,6 +165,11 @@ class SessionRelay:
             return
         try:
             await asyncio.wait_for(up.close(), 5)
+        except asyncio.CancelledError:
+            # Never swallow cancellation: the ASGI server/test client cancels the handler on disconnect, and a
+            # swallowed CancelledError leaves the task's cancel state inconsistent (seen as a flaky
+            # concurrent.futures.CancelledError in tests that leave the socket without session.end).
+            raise
         except BaseException:  # never let close errors escape cleanup
             pass
 

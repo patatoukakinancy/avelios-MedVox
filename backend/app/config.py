@@ -37,6 +37,11 @@ class Settings:
     reveal_tool_enabled: bool = True
     max_reveals_per_session: int = 20
     debug_events: bool = False  # debug.hello / debug.reveal to the client (fact ids!): behavior_check only, never demo
+    # POST /evaluate (Responses API). Empty eval_model -> evaluation_failed.
+    eval_model: str = ""
+    eval_timeout_seconds: float = 20  # frontend waits 30 s; clamped to [1, 25]
+    eval_reasoning_effort: str | None = "low"
+    eval_max_output_tokens: int = 2000  # includes reasoning tokens
 
     @property
     def upstream_configured(self) -> bool:
@@ -107,6 +112,7 @@ def get_cors_origins() -> list[str]:
 def get_settings() -> Settings:
     load_env()
     effort = _str("REASONING_EFFORT", "minimal")
+    eval_effort = _str("EVAL_REASONING_EFFORT", "low")
     return Settings(
         openai_api_key=_str("OPENAI_API_KEY"),
         realtime_model=_str("REALTIME_MODEL"),
@@ -127,4 +133,8 @@ def get_settings() -> Settings:
         reveal_tool_enabled=_bool("REVEAL_TOOL_ENABLED", True),
         max_reveals_per_session=max(0, _num("MAX_REVEALS_PER_SESSION", 20, int)),
         debug_events=_bool("DEBUG_EVENTS", False),
+        eval_model=_str("EVAL_MODEL"),
+        eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),
+        eval_reasoning_effort=None if eval_effort.lower() == "none" else eval_effort,
+        eval_max_output_tokens=max(16, _num("EVAL_MAX_OUTPUT_TOKENS", 2000, int)),
     )

@@ -117,7 +117,8 @@ APPRAISE_DESCRIPTION = (
     "Call this BEFORE answering ONLY when the student states or implies something about your death, a serious "
     "or terminal illness, or a diagnosis or prognosis that frightens you, or when the student blames, lectures, "
     "insults or hurries you. Do NOT call it for routine questions about symptoms, medicines, smoking, "
-    "allergies, family or lifestyle. Do NOT call it for kind or reassuring words. Do NOT call it for medical "
+    "allergies, family or lifestyle. Do NOT call it for questions about mood, sleep, sex or other private "
+    "matters. Do NOT call it for kind or reassuring words. Do NOT call it for medical "
     "words you do not know. If unsure, do not call it. " + SILENT_CALL
 )
 APPRAISE_PARAMETERS = {
@@ -159,10 +160,12 @@ REVEAL_DESCRIPTION = (
     "everyday words about exactly that thing, or when an emotional cue lists that fact id. Pass that fact's id. "
     "Do NOT call it for a broad question about a whole topic (for example \"any regular medicines?\" or "
     "\"do you smoke?\"), for open questions like \"tell me more\", for greetings, or when the student uses a "
-    "medical word you do not know: then ask what it means instead. If you do not call it, you only know the "
+    "medical word you do not know: then ask what it means instead. Private topics named in a reveal_when "
+    "(sexual health, mood, sleep) still need the call. If you do not call it, you only know the "
     "first_answer. " + SILENT_CALL
 )
-REVEAL_NOTE = "Say this in your own words, in character, in at most two short sentences."
+REVEAL_NOTE = ("This is now what you know and it replaces first_answer: say it now, in your own words, "
+               "in character, in at most two short sentences.")
 
 
 def reveal_parameters(ctx: ToolContext) -> dict | None:
