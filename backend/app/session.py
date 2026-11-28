@@ -11,6 +11,7 @@ from typing import Awaitable, Callable, Protocol
 from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
 
+from . import epilogue as epilogue_mod
 from . import realtime_adapter as rt
 from . import tools as tools_mod
 from .config import Settings
@@ -27,6 +28,8 @@ SETUP_TIMEOUT_SECONDS = 10.0
 LATENCY_CLIENT_KEYS = ("turn", "ttfa_ms", "ttft_ms", "vad_silence_ms")  # CONTRACT shape of the latency message
 FOLLOWUP_PREFIX = "followup_"
 FUNCTION_OUTPUT_PREFIX = "fco_"
+EPILOGUE_MIN_TURNS = 3  # same threshold as the debrief
+EPILOGUE_END_REASONS = ("client", "timeout")
 
 
 class Upstream(Protocol):
@@ -115,6 +118,7 @@ class SessionRelay:
         self._fco_seq = 0
         self._rounds_turn = -1
         self._rounds = 0
+        self._patient_lines: list[str] = []  # for the epilogue only; never logged
 
     # ---------- helpers ----------
     def _now(self) -> float:
@@ -158,7 +162,26 @@ class SessionRelay:
         self._ended = True
         reason = self._end_reason or "error"
         log.info("session %s ended reason=%s turns=%d secs=%.1f", self.session_id, reason, self.latency.turns, self._now() - self._started)
+        await self._send_epilogue(reason)  # must precede session.ended: the client closes the socket on that
         await self._send({"type": "session.ended", "reason": reason, "turns": self.latency.turns, "usage": self.usage})
+
+    async def _send_epilogue(self, reason: str) -> None:
+        """The voicemail (CONTRACT "epilogue"). Only when we can tell what came out, i.e. reveal_fact was
+        offered. It must never stop session.ended."""
+        try:
+            if (not self.settings.epilogue_enabled or self._client_gone or reason not in EPILOGUE_END_REASONS
+                    or not self._tools_on or "reveal_fact" not in (self._tool_ctx.offered or ())
+                    or self.latency.turns < EPILOGUE_MIN_TURNS):
+                return
+            built = epilogue_mod.build(self.case.patient_id, self._tool_ctx.revealed, self._patient_lines)
+            if built is None:
+                return
+            message, fact_id = built
+            await self._send(message)
+            log.info("session %s epilogue outcome=%s fact_id=%s audio=%s", self.session_id, message["outcome"],
+                     fact_id or "-", message["audio"] is not None)
+        except Exception as exc:
+            log.warning("session %s epilogue failed: %s", self.session_id, type(exc).__name__)
 
     async def _close_upstream(self, up: Upstream | None) -> None:
         if up is None:
@@ -452,6 +475,8 @@ class SessionRelay:
                 await self._send(error_msg("upstream_error", sig.message or "upstream error"))
                 return
         for m in tr.messages:
+            if m["type"] == "transcript.final" and m.get("role") == "patient":
+                self._patient_lines.append(m.get("text") or "")
             await self._send(m)
 
     def _counts_for_turn(self, response_id: str | None) -> bool:

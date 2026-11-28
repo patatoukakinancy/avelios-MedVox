@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "status": "draft: the medical content is pending review",
+  "patients": {
+    "case_01": {
+      "missed": [
+        {
+          "fact_id": "sildenafil",
+          "heard_if": ["sildenafil", "viagra"],
+          "text": "Doc, it's Robert Hayes. Your senior read your notes and gave me a spray for the tightness. I used it the other night, after one of those tablets I get online. I went grey and nearly passed out. My daughter's driving me in. Those tablets weren't in your notes... should I have said?",
+          "takeaway": "Sildenafil with nitrates such as a GTN spray can cause a dangerous fall in blood pressure. Ask directly and privately. Try asking: 'Do you take anything you buy online, including anything for erections?'",
+          "audio": "case_01_sildenafil"
+        },
+        {
+          "fact_id": "statin",
+          "heard_if": ["atorvastatin"],
+          "text": "It's Robert. The surgery rang. My cholesterol's still up. They went by your notes, and now they're talking about a stronger dose. Thing is, I stopped that tablet months ago. My muscles ached. It never came up, so I never said.",
+          "takeaway": "Without this, treatment decisions are based on a medicine the patient is not taking. Try asking: 'Have you stopped any medicine you were prescribed?'",
+          "audio": "case_01_statin"
+        }
+      ],
+      "caught": {
+        "text": "Doc, it's Robert. Just wanted to say, I'm glad you asked about all my tablets, even the awkward ones. The other doctor checked them before giving me anything. Right, back to work.",
+        "takeaway": "You uncovered the medicine bought online and the stopped prescription. Both can change what is safe to prescribe.",
+        "audio": "case_01_caught"
+      }
+    },
+    "case_02": {
+      "missed": [
+        {
+          "fact_id": "naproxen",
+          "heard_if": ["naproxen"],
+          "text": "Hello dear, it's Margaret. The senior doctor read your notes and started me on a little aspirin, and I carried on with my naproxen for my hands. My tummy's been very sore, and this morning it was black when I went to the toilet. I'm sure it's nothing, but my daughter said I must ring.",
+          "takeaway": "Aspirin together with an anti-inflammatory painkiller raises the risk of stomach bleeding, and black stools need urgent assessment. Try asking: 'Do you take any painkillers or old tablets, for example for your hands?'",
+          "audio": "case_02_naproxen"
+        },
+        {
+          "fact_id": "diabetes_medication",
+          "heard_if": ["skip"],
+          "text": "Hello, it's Margaret. The nurse went through your notes. She says my sugar's still too high, and they want to add another tablet. The trouble is, dear, I skip the evening one most days, it upsets my tummy so. I didn't like to say.",
+          "takeaway": "Treatment may be stepped up when the real problem is that a medicine is not tolerated. Try asking: 'Do you ever miss a dose, or do any of your tablets upset you?'",
+          "audio": "case_02_diabetes_medication"
+        }
+      ],
+      "caught": {
+        "text": "Hello dear, it's Margaret. I wanted to thank you for asking about my old painkillers and the tablets I'd been missing. The other doctor has sorted them out. I'm so glad I told you.",
+        "takeaway": "You uncovered the extra painkiller and the missed doses. Both matter for safe prescribing.",
+        "audio": "case_02_caught"
+      }
+    }
+  }
+}
