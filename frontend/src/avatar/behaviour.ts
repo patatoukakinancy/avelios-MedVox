@@ -14,6 +14,8 @@ interface Input {
   now: number
   patientSpeaking: boolean
   studentLevel: number
+  // Rises by one each time the student talks over the patient.
+  interruptions: number
 }
 
 export function createBehaviour(profile: Pick<AvatarProfile, 'nodEveryMs'>) {
@@ -21,6 +23,7 @@ export function createBehaviour(profile: Pick<AvatarProfile, 'nodEveryMs'>) {
   let phase: 'quiet' | 'listening' | 'speaking' = 'quiet'
   let nextNodAt = 0
   let lastFrameAt: number | null = null
+  let seenInterruptions: number | null = null
   let questionId: string | null = null
   let newQuestion = false
   // The reply being spoken: its cues, how long it has been heard, and how many are done.
@@ -43,10 +46,19 @@ export function createBehaviour(profile: Pick<AvatarProfile, 'nodEveryMs'>) {
     },
 
     // Called once per animation frame.
-    frame(body: PatientBody, { now, patientSpeaking, studentLevel }: Input) {
+    frame(body: PatientBody, { now, patientSpeaking, studentLevel, interruptions }: Input) {
       // Real time between frames, so that a slow computer does not fall behind the voice.
       const elapsedMs = lastFrameAt === null ? 0 : now - lastFrameAt
       lastFrameAt = now
+
+      // Told directly: the student's voice may be too quiet, or between two words, for the
+      // microphone level below to show it.
+      if (seenInterruptions !== null && interruptions > seenInterruptions) {
+        if (reply) reply.dropped = true
+        body.stop()
+        body.lookAtStudent()
+      }
+      seenInterruptions = interruptions
 
       const turn = track(now, patientSpeaking, studentLevel)
       const next = turn.patient ? 'speaking' : turn.student ? 'listening' : 'quiet'

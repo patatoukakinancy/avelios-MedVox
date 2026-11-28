@@ -17,7 +17,7 @@ interface Props {
 // The animated patient. It draws into its own element and is removed with the component.
 export function PatientStage({ voice, profile, transcript, onStatus }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const { tapOutput, setOutputDelay, getLevels, patientSpeaking } = voice
+  const { tapOutput, setOutputDelay, getLevels, getInterruptions, patientSpeaking } = voice
   const patientSpeakingRef = useRef(patientSpeaking)
   const [behaviour] = useState(() => createBehaviour(profile))
 
@@ -51,6 +51,7 @@ export function PatientStage({ voice, profile, transcript, onStatus }: Props) {
           now: performance.now(),
           patientSpeaking: patientSpeakingRef.current,
           studentLevel: getLevels().student,
+          interruptions: getInterruptions(),
         }),
       isCancelled: () => cancelled,
     })
@@ -70,7 +71,7 @@ export function PatientStage({ voice, profile, transcript, onStatus }: Props) {
       remove?.()
       container.remove()
     }
-  }, [profile, tapOutput, setOutputDelay, getLevels, behaviour, onStatus])
+  }, [profile, tapOutput, setOutputDelay, getLevels, getInterruptions, behaviour, onStatus])
 
   return <div className="avatar-stage" ref={containerRef} aria-hidden="true" />
 }

@@ -31,7 +31,8 @@ const WITHOUT_HAND: Partial<Record<Channel, number>> = { eyesClosed: 0.4, dy: 7 
 
 const RISE_MS = 300
 const FALL_MS = 450
-const HAND_FADE_MS = 160
+// Short, so that the hand is not seen twice on the way: it reads as a quick change of pose.
+const HAND_FADE_MS = 90
 const BLINK_MS = 170
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value))

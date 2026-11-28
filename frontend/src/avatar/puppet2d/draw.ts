@@ -81,6 +81,35 @@ function colourAt(image: HTMLImageElement, x: number, y: number) {
   return `rgb(${r} ${g} ${b})`
 }
 
+// How wide the soft join between a hand drawing and the base is.
+const HAND_JOIN = 24
+
+// Only the part of a hand drawing with the arm is taken, so that the face cannot change.
+// Its edges inside the picture fade in: two drawings never match exactly, and a straight cut
+// would show.
+function cutHand(image: HTMLImageElement, [x, y, width, height]: [number, number, number, number]) {
+  const { canvas, context } = createCanvas(SOURCE.width, SOURCE.height)
+  context.beginPath()
+  context.rect(x, y, width, height)
+  context.clip()
+  context.drawImage(image, 0, 0, SOURCE.width, SOURCE.height)
+  context.globalCompositeOperation = 'destination-out'
+  const fade = (from: [number, number], to: [number, number], area: [number, number, number, number]) => {
+    const gradient = context.createLinearGradient(...from, ...to)
+    gradient.addColorStop(0, '#000')
+    gradient.addColorStop(1, 'transparent')
+    context.fillStyle = gradient
+    context.fillRect(...area)
+  }
+  const right = x + width
+  const bottom = y + height
+  if (y > 0) fade([0, y], [0, y + HAND_JOIN], [x, y, width, HAND_JOIN])
+  if (bottom < SOURCE.height) fade([0, bottom], [0, bottom - HAND_JOIN], [x, bottom - HAND_JOIN, width, HAND_JOIN])
+  if (x > 0) fade([x, 0], [x + HAND_JOIN, 0], [x, y, HAND_JOIN, height])
+  if (right < SOURCE.width) fade([right, 0], [right - HAND_JOIN, 0], [right - HAND_JOIN, y, HAND_JOIN, height])
+  return canvas
+}
+
 export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, shape: Face) {
   const { view, mouth, smile: smileShape, eyes, brows, head, hands, colours } = shape
   output.width = SOURCE.width
@@ -101,17 +130,19 @@ export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, sh
     warp(face.context, copy.canvas, left, right, rows, moved)
   }
 
+  // Made once: cutting and softening on every frame would be wasted work.
+  const handParts = {
+    chest: drawings.chest && cutHand(drawings.chest, hands.chest),
+    jaw: drawings.jaw && cutHand(drawings.jaw, hands.jaw),
+  }
+
   function drawHand(pose: Pose) {
-    const image = pose.hand ? drawings[pose.hand.name] : null
-    if (!pose.hand || !image) return
+    const part = pose.hand ? handParts[pose.hand.name] : null
+    if (!pose.hand || !part) return
     const c = face.context
     c.save()
-    c.beginPath()
-    // Only the part with the arm is taken, so that the face cannot change.
-    c.rect(...hands[pose.hand.name])
-    c.clip()
     c.globalAlpha = pose.hand.alpha
-    c.drawImage(image, 0, 0, SOURCE.width, SOURCE.height)
+    c.drawImage(part, 0, 0)
     c.restore()
   }
 

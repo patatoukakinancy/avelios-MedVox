@@ -38,6 +38,8 @@ export function useVoice(send: (message: ClientMessage) => void) {
   // Changes on every start and stop, so that a late permission answer is discarded.
   const requestRef = useRef(0)
   const ignoreAudioUntilRef = useRef(0)
+  // How many times the student has talked over the patient, for the avatar.
+  const interruptionsRef = useRef(0)
   const micLevelRef = useRef({ value: 0, at: 0 })
 
   const stopMic = useCallback(() => {
@@ -102,6 +104,7 @@ export function useVoice(send: (message: ClientMessage) => void) {
         const playedMs = player.playedMs()
         player.stop()
         if (bargedIn) {
+          interruptionsRef.current += 1
           ignoreAudioUntilRef.current = performance.now() + STALE_AUDIO_MS
           send({ type: 'interrupt', played_ms: playedMs })
         }
@@ -118,6 +121,7 @@ export function useVoice(send: (message: ClientMessage) => void) {
     return { student: fresh ? value : 0, patient: player.level() }
   }, [player])
 
+  const getInterruptions = useCallback(() => interruptionsRef.current, [])
   const tapOutput = useCallback(() => player.tap(), [player])
   const setOutputDelay = useCallback((seconds: number) => player.setOutputDelay(seconds), [player])
 
@@ -130,6 +134,7 @@ export function useVoice(send: (message: ClientMessage) => void) {
     shutdown,
     handleEvent,
     getLevels,
+    getInterruptions,
     tapOutput,
     setOutputDelay,
   }

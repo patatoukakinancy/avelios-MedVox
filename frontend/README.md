@@ -41,6 +41,8 @@ Use `?transport=mock` for UI work.
   in a sentence with no negation. A hand moves only to the chest and jaw, and only when those
   drawings exist; otherwise the face and gaze react. Timing is estimated at 15 characters per
   second (`avatar/behaviour.ts`).
+- When the student talks over the patient, the body language stops with the voice: the avatar
+  is told by the same `speech.started` handling, not by the microphone level.
 - `avatar/profiles.ts` sets each patient's drawings and manner. It reaches the browser: visible
   behaviour only, never a clinical fact.
 - If a patient's drawing is missing, the earlier simple drawing is shown and the consultation
@@ -56,14 +58,15 @@ else there.
 |---|---|
 | `robert_base.png` | Robert Hayes, required |
 | `margaret_base.png` | Margaret Collins, required (an invented person) |
-| `<name>_hand_chest.png` | optional: right hand on the chest (not yet tried) |
-| `<name>_hand_jaw.png` | optional: right hand on the jaw (not yet tried) |
+| `<name>_hand_chest.png` | optional, `<name>` = robert or margaret: right hand on the chest |
+| `<name>_hand_jaw.png` | optional: right hand on the side of the jaw |
 
 - The drawings are 896 x 1200, facing forward, with the mouth closed and the eyes open. Talking,
   blinking, eyebrows, smile and head movement are all made from that one drawing: the lips part,
   the jaw drops, and the inside of the mouth is drawn by the code.
-- A hand drawing is the base drawing with only the arm moved, aligned to the same pixels. Only
-  the arm's area is used.
+- A hand drawing is the base drawing with only the arm moved, aligned to within a few pixels. Only
+  the arm's area is used (`hands` in `faces.ts`), with a soft join. The change of pose is a quick
+  fade, not a moving arm.
 - Where the face is in each drawing is written in `avatar/puppet2d/faces.ts`: a new patient or a
   different drawing needs its own entry, measured on that drawing.
 - A drawing must not show signs of illness: the student could read them as clinical facts.
