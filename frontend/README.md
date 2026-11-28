@@ -32,26 +32,25 @@ Use `?transport=mock` for UI work.
 
 - In a voice consultation the patient is animated in the browser, with lip-sync, facial
   expressions and body language. No API key, no per-minute cost, no extra OpenAI calls.
-  - **Both patients are 2D**: one drawing each, animated on a canvas (`avatar/puppet2d/`).
-  - Lip-sync: [HeadAudio](https://github.com/met4citizen/HeadAudio) (MIT), `avatar/lipSync.ts`.
-  - A 3D avatar with [TalkingHead](https://github.com/met4citizen/TalkingHead) (MIT) is still
-    supported (`kind: '3d'` in `avatar/profiles.ts`), but no patient uses it now.
+- Each patient is one 2D drawing, animated on a canvas (`avatar/puppet2d/`). Lip-sync is
+  [HeadAudio](https://github.com/met4citizen/HeadAudio) (MIT), `avatar/lipSync.ts`.
 - The patient's voice is still played by `audio/audioPlayer.ts`. With an avatar it is held back by
   0.1 s so that the mouth is not late; `interrupt.played_ms` allows for this.
 - Body language comes from the patient's own words (`avatar/cues.ts`, plain rules). A gesture
   towards the body is a clinical sign: it is made only for "my chest / jaw / arm / knee / tummy"
-  in a sentence with no negation. A hand moves only to the chest and jaw (in 2D only when those
-  drawings exist); otherwise the face and gaze react. Timing is estimated at 15 characters per
-  second (`avatar/behaviour.ts`). `behaviour.ts` drives both kinds of avatar.
-- `avatar/profiles.ts` sets each patient's avatar and manner. It reaches the browser: visible
+  in a sentence with no negation. A hand moves only to the chest and jaw, and only when those
+  drawings exist; otherwise the face and gaze react. Timing is estimated at 15 characters per
+  second (`avatar/behaviour.ts`).
+- `avatar/profiles.ts` sets each patient's drawings and manner. It reaches the browser: visible
   behaviour only, never a clinical fact.
-- If an avatar's files are missing or it cannot start, the earlier simple drawing is shown and the
-  consultation works as before.
+- If a patient's drawing is missing, the earlier simple drawing is shown and the consultation
+  works as before.
 
-### Avatar files
+### Drawings
 
 Put them in `public/avatars/`. They are not committed, so every computer needs its own copy.
-Anything in that folder is served to the browser and copied into the build.
+Anything in that folder is served to the browser and copied into the build, so keep nothing
+else there.
 
 | File | Patient |
 |---|---|
@@ -63,22 +62,20 @@ Anything in that folder is served to the browser and copied into the build.
 - The drawings are 896 x 1200, facing forward, with the mouth closed and the eyes open. Talking,
   blinking, eyebrows, smile and head movement are all made from that one drawing: the lips part,
   the jaw drops, and the inside of the mouth is drawn by the code.
+- A hand drawing is the base drawing with only the arm moved, aligned to the same pixels. Only
+  the arm's area is used.
 - Where the face is in each drawing is written in `avatar/puppet2d/faces.ts`: a new patient or a
-  different drawing needs its own entry, measured on that drawing. Of a hand drawing only the
-  arm's area is used.
+  different drawing needs its own entry, measured on that drawing.
 - A drawing must not show signs of illness: the student could read them as clinical facts.
-- A 3D avatar must be a GLB with a Mixamo-compatible rig, eye bones, the 52 ARKit blendshapes and
-  the Oculus visemes (`viseme_*`). An Avaturn "T1" avatar has a static face and will not work.
-  Hand positions are tuned on TalkingHead's `mpfb.glb` sample (`HAND_TARGETS` in `avatar/gestures.ts`).
 - Use a real face only with that person's consent, which must cover any upload to the tool that
-  makes the avatar or drawing, the demo, and the fictional medical history. A drawing that can be
+  makes the drawing, the demo, and the fictional medical history. A drawing that can be
   recognised counts. Never use a patient or a public figure. Remove brand logos.
 
 ### Trying it without cost
 
 With `?transport=mock`, choose "Type instead": the mock repeats what you type as the patient's
 words, so `My dad had a heart attack.` makes the patient look worried. With the microphone on,
-your own speech is played back and drives the lip-sync. A test that reads pixels from the 2D
+your own speech is played back and drives the lip-sync. A test that reads pixels from the
 patient's canvas slows the page badly; the app never does.
 
 ## History-taking feedback (`POST /evaluate`)

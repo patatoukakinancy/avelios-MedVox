@@ -1,7 +1,7 @@
-// Loads the drawings of a 2D patient and animates them.
+// Loads a patient's drawings and animates them, with lip-sync.
 import { attachLipSync, type LipSyncOptions } from '../lipSync'
-import type { Avatar2D } from '../profiles'
-import type { BehaviourTarget } from '../types'
+import type { AvatarProfile } from '../profiles'
+import type { PatientBody } from '../types'
 import { createRenderer, SOURCE } from './draw'
 import { createPuppet } from './puppet'
 
@@ -11,7 +11,9 @@ const MIN_FRAME_MS = 1000 / 30 - 4
 
 interface Options extends LipSyncOptions {
   container: HTMLElement
-  onFrame: (target: BehaviourTarget) => void
+  profile: AvatarProfile
+  // Called once per animation frame while the patient is on screen.
+  onFrame: (body: PatientBody) => void
 }
 
 async function loadImage(url: string) {
@@ -39,8 +41,9 @@ function wallColour(image: HTMLImageElement) {
   return `rgb(${r} ${g} ${b})`
 }
 
-export async function loadPuppet(options: Options, profile: Avatar2D): Promise<(() => void) | null> {
-  const { container, isCancelled } = options
+// Resolves to a function that removes the patient, or to null if it was cancelled meanwhile.
+export async function loadPuppet(options: Options): Promise<(() => void) | null> {
+  const { container, profile, isCancelled } = options
   const [base, chest, jaw] = await Promise.all([
     loadImage(profile.drawings.base),
     loadOptional(profile.drawings.handChest),
@@ -67,7 +70,7 @@ export async function loadPuppet(options: Options, profile: Avatar2D): Promise<(
     const dtMs = Math.min(100, Math.max(0, now - previous))
     previous = now
     lipSync?.update(dtMs)
-    options.onFrame(puppet.target)
+    options.onFrame(puppet.body)
     draw(puppet.pose(performance.now(), dtMs))
   }
   draw(puppet.pose(previous, 16))

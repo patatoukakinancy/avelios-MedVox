@@ -23,8 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# Avatar models and the photos they were made from. Not committed: they can be large, and
-# they can show a real face (see README, "3D patient").
+# Patient drawings, and any photo or 3D model they were made from. Not committed: they can
+# show a real face (see README, "Animated patient"). Keep the .glb line: old models may
+# still be on someone's computer.
 public/avatars/*.glb
 public/avatars/*.jpg
 public/avatars/*.jpeg

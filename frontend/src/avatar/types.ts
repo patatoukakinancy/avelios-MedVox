@@ -1,48 +1,20 @@
-// The parts of TalkingHead and HeadAudio that this app uses.
+import type { CueKind } from './cues'
 
-export interface Animation {
-  dt: number[]
-  rescale?: number[]
-  vs: Record<string, unknown[]>
+// What behaviour.ts can ask the patient's body to do.
+export interface PatientBody {
+  setSpeaking(speaking: boolean): void
+  // Shows the body language for something the patient is saying.
+  react(cue: CueKind): void
+  // An encouraging nod while listening.
+  nod(): void
+  // Drops whatever the body is doing, for example when the student interrupts.
+  stop(): void
+  lookAtStudent(): void
+  // A glance away, as when thinking.
+  lookAway(ms: number): void
 }
 
-export interface Head {
-  audioCtx: AudioContext
-  // One entry per blendshape of the loaded avatar.
-  mtAvatar: Record<string, { newvalue: number | null; needsUpdate: boolean } | undefined>
-  // Selects the idle or speaking variant of the library's own animations.
-  stateName: 'idle' | 'speaking'
-  animEmojis: Record<string, Animation>
-  // Called once per animation frame, before the face is drawn.
-  opt: { update: ((dt: number) => void) | null }
-  showAvatar(avatar: {
-    url: string
-    body: 'M' | 'F'
-    avatarMood: string
-    baseline?: Record<string, number>
-  }): Promise<void>
-  playGesture(name: string, seconds?: number, mirror?: boolean, transitionMs?: number): void
-  stopGesture(transitionMs?: number): void
-  speakWithHands(delayMs?: number, probability?: number): void
-  lookAtCamera(ms: number): void
-  lookAhead(ms: number): void
-  makeEyeContact(ms: number): void
-  dispose(): void
-}
-
-// What behaviour.ts needs from an avatar. The 2D patient provides only this much.
-export type BehaviourTarget = Pick<
-  Head,
-  | 'stateName'
-  | 'animEmojis'
-  | 'playGesture'
-  | 'stopGesture'
-  | 'speakWithHands'
-  | 'lookAtCamera'
-  | 'lookAhead'
-  | 'makeEyeContact'
->
-
+// The parts of HeadAudio that this app uses.
 export interface LipSyncNode extends AudioWorkletNode {
   // The mouth shape being formed; -1 closes the mouth.
   visemeActive: number

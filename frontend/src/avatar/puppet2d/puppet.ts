@@ -1,6 +1,6 @@
-// The 2D patient's movements. It answers the same requests as the 3D one, so that
-// behaviour.ts does not need to know which of the two it is driving.
-import type { BehaviourTarget } from '../types'
+// The patient's movements: what behaviour.ts asks for, turned into a pose for each frame.
+import type { CueKind } from '../cues'
+import type { PatientBody } from '../types'
 import type { Pose } from './draw'
 
 type Channel = 'eyesClosed' | 'browInner' | 'browRaise' | 'smile' | 'dx' | 'dy' | 'tilt'
@@ -13,16 +13,17 @@ interface Expression {
 
 const lookDown: Expression = { values: { eyesClosed: 0.55, dy: 9 }, holdMs: 1300 }
 // "tilt" and "dx" are positive towards the patient's left, the right of the picture.
-const EXPRESSIONS: Record<string, Expression> = {
-  mv_smile: { values: { smile: 1 }, holdMs: 1300 },
-  mv_worried: { values: { browInner: 1, dy: 3 }, holdMs: 1800 },
-  mv_sad: { values: { browInner: 0.9, eyesClosed: 0.5, dy: 9 }, holdMs: 2200 },
-  mv_averted: { values: { eyesClosed: 0.45, tilt: -9, dy: 4 }, holdMs: 1500 },
-  mv_knee: lookDown,
-  mv_tummy: lookDown,
-  mv_arm: { values: { eyesClosed: 0.55, dy: 7, tilt: 9 }, holdMs: 1500 },
-  mv_chest: { values: { browInner: 0.7, eyesClosed: 0.25 }, holdMs: 2400, hand: 'chest' },
-  mv_jaw: { values: { browInner: 0.6, eyesClosed: 0.25, tilt: -4 }, holdMs: 2400, hand: 'jaw' },
+// A "shake" of the head is a movement, handled apart from these.
+const EXPRESSIONS: Record<Exclude<CueKind, 'shake'>, Expression> = {
+  smile: { values: { smile: 1 }, holdMs: 1300 },
+  worried: { values: { browInner: 1, dy: 3 }, holdMs: 1800 },
+  sad: { values: { browInner: 0.9, eyesClosed: 0.5, dy: 9 }, holdMs: 2200 },
+  averted: { values: { eyesClosed: 0.45, tilt: -9, dy: 4 }, holdMs: 1500 },
+  knee: lookDown,
+  tummy: lookDown,
+  arm: { values: { eyesClosed: 0.55, dy: 7, tilt: 9 }, holdMs: 1500 },
+  chest: { values: { browInner: 0.7, eyesClosed: 0.25 }, holdMs: 2400, hand: 'chest' },
+  jaw: { values: { browInner: 0.6, eyesClosed: 0.25, tilt: -4 }, holdMs: 2400, hand: 'jaw' },
   shrug: { values: { browRaise: 1, tilt: 8 }, holdMs: 1000 },
 }
 // Without a drawing of the hand, the discomfort shows in the face and a look down.
@@ -72,33 +73,34 @@ export function createPuppet(hands: { chest: boolean; jaw: boolean }, temperamen
   let handName: 'chest' | 'jaw' | null = null
   let handAlpha = 0
 
-  const target: BehaviourTarget = {
-    stateName: 'idle',
-    animEmojis: {},
-    playGesture(name) {
-      const now = performance.now()
-      if (name === 'no') motion = { kind: 'shake', start: now }
-      else if (name === 'yes') motion = { kind: 'nod', start: now }
-      else if (Object.hasOwn(EXPRESSIONS, name)) expression = { spec: EXPRESSIONS[name], start: now }
+  let speaking = false
+
+  const body: PatientBody = {
+    setSpeaking(value) {
+      speaking = value
     },
-    stopGesture() {
+    react(cue) {
+      const now = performance.now()
+      if (cue === 'shake') motion = { kind: 'shake', start: now }
+      else expression = { spec: EXPRESSIONS[cue], start: now }
+    },
+    nod() {
+      motion = { kind: 'nod', start: performance.now() }
+    },
+    stop() {
       expression = null
       motion = null
     },
-    speakWithHands() {},
-    lookAtCamera() {
+    lookAtStudent() {
       thinkingUntil = 0
     },
-    lookAhead(ms) {
+    lookAway(ms) {
       thinkingUntil = performance.now() + ms
-    },
-    makeEyeContact() {
-      thinkingUntil = 0
     },
   }
 
   return {
-    target,
+    body,
 
     hear(shape: string, value: number) {
       shapes.set(shape, value)
@@ -146,7 +148,7 @@ export function createPuppet(hands: { chest: boolean; jaw: boolean }, temperamen
 
       // Breathing and small idle movement.
       wanted.dy += 1.1 * Math.sin(now / 640)
-      const sway = 1.4 * Math.sin(now / 2300) + (target.stateName === 'speaking' ? 1.6 * Math.sin(now / 410) : 0)
+      const sway = 1.4 * Math.sin(now / 2300) + (speaking ? 1.6 * Math.sin(now / 410) : 0)
       wanted.tilt += temperament.liveliness * sway
 
       for (const channel of Object.keys(current) as Channel[]) {

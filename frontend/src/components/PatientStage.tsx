@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createBehaviour } from '../avatar/behaviour'
-import { loadAvatar } from '../avatar/loadAvatar'
 import type { AvatarProfile } from '../avatar/profiles'
+import { loadPuppet } from '../avatar/puppet2d/loadPuppet'
 import type { TranscriptItem } from '../session/sessionReducer'
 import type { useVoice } from '../session/useVoice'
 
@@ -40,14 +40,14 @@ export function PatientStage({ voice, profile, transcript, onStatus }: Props) {
     parent.append(container)
     onStatus('loading')
 
-    loadAvatar({
+    loadPuppet({
       container,
       profile,
       tapOutput,
       setOutputDelay,
       isPatientSpeaking: () => patientSpeakingRef.current,
-      onFrame: (head) =>
-        behaviour.frame(head, {
+      onFrame: (body) =>
+        behaviour.frame(body, {
           now: performance.now(),
           patientSpeaking: patientSpeakingRef.current,
           studentLevel: getLevels().student,
