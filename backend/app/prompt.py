@@ -55,15 +55,60 @@ def render_reactions(patient_id: str) -> str:
     return f"{block}\n{line}" if line else block
 
 
-def render_prompt(case: PatientCase, template: str | None = None) -> str:
+def render_reply_instructions(base: str, delivery: str, content_hint: str = "") -> str:
+    """Per-response instructions for a directed reply. response.create instructions REPLACE the session ones,
+    so this is always the full rendered prompt + a delivery block (spike-validated wording)."""
+    hint = f" {content_hint}" if content_hint else ""
+    return (f"{base}\n\nDELIVERY FOR THIS REPLY ONLY: {delivery}.{hint} {REPLY_RULES}")
+
+
+REPLY_RULES = ("Never name your feeling and never describe what your voice or body is doing; just speak. "
+               "At most two short sentences, under 20 words in total. Stay the patient.")
+
+
+LOCKED_KEYS = ("id", "first_answer", "reveal_when")
+LOCKED_RULES = (
+    "For a locked fact you know only its first_answer. first_answer is your complete answer to any general "
+    "question about that topic (for example 'do you smoke?', 'any medicines?', 'any pain?'). Call reveal_fact "
+    "with its id only when the student asks for the exact detail named in its reveal_when (or, for a fact "
+    "without reveal_when, asks plainly about exactly that thing), then say what it returns. Call it immediately "
+    "and silently: say nothing before the call, never \"let me think\". If you do not call it, or it returns ok "
+    "false, give "
+    "its first_answer and nothing more. For a locked fact without first_answer, if you do not call reveal_fact "
+    "or the call fails, say only: Sorry, what do you mean? Never invent or deny a symptom, and never work out "
+    "a locked fact from its id."
+)
+
+
+def is_locked(fact) -> bool:
+    """Facts only reveal_fact can disclose: specific_follow_up facts and pertinent negatives."""
+    return fact.disclosure == "specific_follow_up" or fact.category == "pertinent_negative"
+
+
+def locked_facts(case: PatientCase) -> dict[str, str]:
+    """Locked fact id -> patient_says (backend-only; given to the actor only through reveal_fact)."""
+    return {f.id: f.patient_says for f in case.clinical_background.facts if is_locked(f)}
+
+
+def render_prompt(case: PatientCase, template: str | None = None, locked: bool = False) -> str:
+    """locked=False: byte-identical to the pre-reveal prompt (all facts). locked=True: locked facts appear
+    only as id/first_answer/reveal_when in a LOCKED FACTS block after the other facts."""
     template = load_template() if template is None else template
     card = case.public_card
     bg = case.clinical_background
     behavior = case.osce_behavior.model_dump(exclude={"voice"})
+    shown = [f for f in bg.facts if not (locked and is_locked(f))]
     facts = [
         {k: v for k, v in f.model_dump().items() if k in FACT_KEYS and v is not None}
-        for f in bg.facts
+        for f in shown
     ]
+    facts_value = _compact(facts)
+    if locked:
+        hidden = [{k: v for k, v in f.model_dump().items() if k in LOCKED_KEYS and v is not None}
+                  for f in bg.facts if is_locked(f)]
+        if hidden:
+            facts_value += (f"\nLOCKED FACTS (you do not know these details yet): {_compact(hidden)}. "
+                            f"{LOCKED_RULES}")
     replacements = [
         ("{display_name}", card.display_name),
         ("{age}", str(card.age)),
@@ -73,7 +118,7 @@ def render_prompt(case: PatientCase, template: str | None = None) -> str:
         ("{social_context}", bg.social_context),
         ("{tone_instructions}", case.osce_behavior.voice.tone_instructions),
         ("{osce_behavior}", _compact(behavior)),
-        ("{facts}", _compact(facts)),
+        ("{facts}", facts_value),
     ]
     if REACTIONS_PLACEHOLDER in template:
         replacements.append((REACTIONS_PLACEHOLDER, render_reactions(case.patient_id)))

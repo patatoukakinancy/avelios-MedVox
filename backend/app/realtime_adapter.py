@@ -10,9 +10,20 @@ GA renames vs beta: response.audio.* -> response.output_audio.*, response.audio_
 response.output_audio_transcript.*, response.text.* -> response.output_text.*, modalities -> output_modalities.
 No "OpenAI-Beta" header in GA.
 
+Function tools (checked 2026-11-28, same pages):
+  session.tools[] = {type:"function", name, description, parameters}; session.tool_choice "auto"|"none"|"required".
+  response.done -> response.output[] may hold {type:"function_call", call_id, name, arguments: JSON string}.
+  Continue with conversation.item.create {type:"function_call_output", call_id, output: string} + response.create.
+  session.update may be sent any time; only fields present are updated; voice is fixed after the first audio.
+  error.event_id = event_id of the client event that caused it (if applicable).
+UNVERIFIED (only seen in a doc summary, not verbatim): per-response response.tool_choice, client-side
+  event_id on response.create / session.update, and whether a partial session.update needs session.type
+  (every doc example sends it, so we do). session.py must tolerate a rejection of any of these.
+
 Three parts: session.update builder, client->upstream encoders, upstream->protocol translator.
 The translator only ever emits CONTRACT.md messages; everything else is dropped.
 """
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -36,11 +47,14 @@ AUDIO_DELTA = "audio_delta"
 TEXT_DELTA = "text_delta"
 RESPONSE_PART_DONE = "response_part_done"
 RESPONSE_DONE = "response_done"
+TOOL_CALL_STARTED = "tool_call_started"  # a response began a function_call item (starts the tool timeout)
 ERROR = "error"
 
 _BENIGN_ERROR_CODES = {"response_cancel_not_active"}
 _SECRET_RE = re.compile(r"(sk-[A-Za-z0-9_\-]{4,}|Bearer\s+\S+|[A-Za-z0-9_\-]{32,})")
 MAX_ERROR_MESSAGE = 120
+MAX_TOOL_ARGUMENTS = 2000  # actor-written JSON; parsed and enum-checked by tools.py, never forwarded
+MAX_CALL_ID = 128
 
 
 @dataclass
@@ -54,6 +68,11 @@ class Signal:
     code: str | None = None
     message: str | None = None
     reason: str | None = None  # response.done status_details.reason (e.g. max_output_tokens)
+    # response.done only: function calls [{call_id, name, arguments}] and whether the response also
+    # produced a message (spoken audio or text).
+    function_calls: list[dict] = field(default_factory=list)
+    spoke: bool = False
+    event_id: str | None = None  # error only: event_id of the client event that caused it, if given
 
 
 @dataclass
@@ -74,11 +93,19 @@ def auth_headers(api_key: str) -> dict[str, str]:
 
 # ---------- session.update ----------
 
+def encode_tool(name: str, description: str, parameters: dict) -> dict:
+    """Upstream shape of one function tool (session.tools[])."""
+    return {"type": "function", "name": name, "description": description, "parameters": parameters}
+
+
 def build_session_update(
-    case: PatientCase, settings: Settings, mode: str, include_reasoning: bool = True
+    case: PatientCase, settings: Settings, mode: str, include_reasoning: bool = True,
+    tools: list[dict] | None = None, instructions: str | None = None,
 ) -> dict:
     """mode="voice": audio out + server VAD + input transcription. mode="text": text out, no VAD.
 
+    tools: [{name, description, parameters}] -> session.tools + tool_choice "auto"; None/empty = no tools.
+    instructions: pre-rendered prompt (default: render_prompt(case)).
     The patient never speaks first: this config never triggers a response by itself.
     """
     if mode not in ("voice", "text"):
@@ -102,7 +129,7 @@ def build_session_update(
     session: dict[str, Any] = {
         "type": "realtime",
         "output_modalities": ["audio"] if mode == "voice" else ["text"],
-        "instructions": render_prompt(case),
+        "instructions": render_prompt(case) if instructions is None else instructions,
         "audio": {
             "input": audio_in,
             "output": {"format": PCM_FORMAT, "voice": case.osce_behavior.voice.voice_id},
@@ -111,7 +138,19 @@ def build_session_update(
     }
     if include_reasoning and settings.reasoning_effort:
         session["reasoning"] = {"effort": settings.reasoning_effort}
+    if tools:
+        session["tools"] = [encode_tool(t["name"], t["description"], t["parameters"]) for t in tools]
+        session["tool_choice"] = "auto"
     return {"type": "session.update", "session": session}
+
+
+def encode_instructions_update(instructions: str, event_id: str | None = None) -> dict:
+    """Mid-session partial session.update: only instructions change (VAD, voice, tools untouched).
+    UNVERIFIED live: acceptance mid-session; session.type sent as in every doc example."""
+    ev: dict[str, Any] = {"type": "session.update", "session": {"type": "realtime", "instructions": instructions}}
+    if event_id:
+        ev["event_id"] = event_id
+    return ev
 
 
 # ---------- client -> upstream encoders ----------
@@ -127,8 +166,38 @@ def encode_user_text(text: str) -> dict:
     }
 
 
-def encode_response_create() -> dict:
-    return {"type": "response.create"}
+def encode_response_create(instructions: str | None = None, tool_choice: str | None = None,
+                           event_id: str | None = None) -> dict:
+    """Bare response.create unless overrides are given.
+
+    response.instructions REPLACES the session instructions for this response (spike finding): callers pass
+    the full rendered prompt plus a delivery block, never a delivery line alone.
+    tool_choice "none" keeps a follow-up from calling tools again. UNVERIFIED per-response field; session.py
+    also ignores function calls in a follow-up, so a silently ignored field is safe.
+    """
+    ev: dict[str, Any] = {"type": "response.create"}
+    response: dict[str, Any] = {}
+    if instructions:
+        response["instructions"] = instructions
+    if tool_choice:
+        response["tool_choice"] = tool_choice
+    if response:
+        ev["response"] = response
+    if event_id:
+        ev["event_id"] = event_id
+    return ev
+
+
+def encode_function_output(call_id: str, output: dict, event_id: str | None = None) -> dict:
+    """function_call_output item; `output` is a string (the JSON of a server-authored dict)."""
+    ev: dict[str, Any] = {
+        "type": "conversation.item.create",
+        "item": {"type": "function_call_output", "call_id": call_id,
+                 "output": json.dumps(output, separators=(",", ":"))},
+    }
+    if event_id:
+        ev["event_id"] = event_id
+    return ev
 
 
 def encode_response_cancel(response_id: str | None = None) -> dict:
@@ -161,6 +230,26 @@ def _transcript(kind: str, role: str, item_id: Any, text: Any) -> dict:
     return {"type": kind, "role": role, "item_id": str(item_id or ""), "text": str(text or "")}
 
 
+def _response_output(resp: dict) -> tuple[list[dict], bool]:
+    """(function calls, spoke) from response.done response.output[]."""
+    calls: list[dict] = []
+    spoke = False
+    output = resp.get("output")
+    for item in output if isinstance(output, list) else []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "function_call":
+            args = item.get("arguments")
+            calls.append({
+                "call_id": str(item.get("call_id") or "")[:MAX_CALL_ID],
+                "name": str(item.get("name") or "")[:MAX_CALL_ID],
+                "arguments": args[:MAX_TOOL_ARGUMENTS] if isinstance(args, str) else "",
+            })
+        elif item.get("type") == "message":
+            spoke = True
+    return calls, spoke
+
+
 def translate(event: dict) -> Translated:
     t = event.get("type") if isinstance(event, dict) else None
     if t == "session.updated":
@@ -181,6 +270,11 @@ def translate(event: dict) -> Translated:
             texts = [c.get("text", "") for c in item.get("content") or [] if c.get("type") == "input_text"]
             if texts:
                 return Translated([_transcript("transcript.final", "user", item.get("id"), " ".join(texts))])
+        return Translated()
+    if t == "response.output_item.added":
+        item = event.get("item") or {}
+        if isinstance(item, dict) and item.get("type") == "function_call":
+            return Translated(signal=Signal(TOOL_CALL_STARTED, response_id=event.get("response_id")))
         return Translated()
     if t == "response.created":
         return Translated(signal=Signal(RESPONSE_CREATED, response_id=(event.get("response") or {}).get("id")))
@@ -206,14 +300,19 @@ def translate(event: dict) -> Translated:
         details = resp.get("status_details") if isinstance(resp.get("status_details"), dict) else {}
         err = details.get("error") if isinstance(details.get("error"), dict) else {}
         reason = details.get("reason") or err.get("code") or err.get("type")
+        calls, spoke = _response_output(resp)
         return Translated(signal=Signal(
             RESPONSE_DONE, response_id=resp.get("id"), status=resp.get("status"), usage=resp.get("usage"),
             code=str(err["code"]) if err.get("code") else None,
             message=sanitize_error_message(err.get("message")) if err.get("message") else None,
-            reason=sanitize_error_message(reason) if reason else None))
+            reason=sanitize_error_message(reason) if reason else None,
+            function_calls=calls, spoke=spoke))
     if t == "error":
         err = event.get("error") or {}
-        return Translated(signal=Signal(ERROR, code=str(err.get("code") or err.get("type") or "error"), message=sanitize_error_message(err.get("message"))))
+        eid = err.get("event_id")
+        return Translated(signal=Signal(ERROR, code=str(err.get("code") or err.get("type") or "error"),
+                                        message=sanitize_error_message(err.get("message")),
+                                        event_id=str(eid)[:MAX_CALL_ID] if eid else None))
     return Translated()
 
 

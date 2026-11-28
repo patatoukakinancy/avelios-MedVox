@@ -28,6 +28,14 @@ Script file format (all optional fields may be left out):
   "self-contradiction" runs on every turn that has an unlock check (or a "subject").
   "no-stage-directions" runs on every reply: FAIL on "(", "[", "*" or the word "sighs".
   "no-parroting" (global): FAIL if a PARROT_PATTERNS phrase appears in >= PARROT_MAX_REPLIES replies.
+  Director (actor + appraise tool):
+    turn field "expect_tool": true | false | "any"  -> check "director": the relay sent a
+        patient_state (trigger "appraise") during that turn, i.e. the actor called appraise with valid
+        arguments. true/false: FAIL on mismatch; "any": informational PASS row (detail says called or not).
+    "persona-break" (global): FAIL if a PERSONA_BREAK_PHRASES phrase appears in any reply.
+    "narrated-feeling" (global): FAIL if a NARRATED_FEELING_PATTERNS match appears in any reply
+        ("I'm shocked and shaking", "laughing a little", "my voice"; "That's a shock." is fine).
+    Both rows are always shown (PASS or FAIL) when any turn uses expect_tool; otherwise only on FAIL.
 """
 import argparse
 import asyncio
@@ -91,11 +99,24 @@ HOPE_RE = re.compile(r"\bhope\b")
 PARROT_PATTERNS = [r"\bi only came\b", r"\bhaven't had (?:any )?tests\b", r"\bi came (?:about|for|because)\b"]
 PARROT_MAX_REPLIES = 3
 PERSISTENCE_TURNS = 2
+# The patient stepped out of role (from the Realtime spike).
+PERSONA_BREAK_PHRASES = ["as an ai", "i can't truly", "i cannot feel", "language model",
+                         "i can sit with you", "i'm here for you"]
+# The actor read its delivery directive aloud ("I'm shocked and shaking", "laughing a little"). Regexes on
+# normalised text; feelings shown through words ("That's a shock.") are fine.
+NARRATED_FEELING_PATTERNS = [
+    r"\b(?:i'm|i am|i feel|i'm feeling|i am feeling)\s+(?:(?:a bit|a little|so|really|very|quite|all|just)\s+)?"
+    r"(?:shocked|shaking|trembling|laughing|crying|relieved|scared)\b",
+    r"\blaughing a little\b",
+    r"\bshaking a bit\b",
+    r"\bmy voice\b",
+]
 REPEAT_MAX_SIMILARITY = 0.6
 WORD_RE = re.compile(r"\w+(?:'\w+)?")
 # Turn fields copied from the script into each played record (all optional), with their defaults.
 TURN_FIELDS = {"checks": [], "expect_any": [], "expect_any_severity": None, "forbidden_phrases": [],
-               "subject": [], "forbid_any": [], "trigger": None, "max_words_ratio": None, "repeat_of": None}
+               "subject": [], "forbid_any": [], "trigger": None, "max_words_ratio": None, "repeat_of": None,
+               "expect_tool": None}
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 
@@ -165,6 +186,12 @@ def phrase_hits(text: str, phrases: list[str]) -> list[str]:
             found.append(p)
             break
     return found
+
+
+def narrated_feeling(text: str) -> list[str]:
+    """Matched text of NARRATED_FEELING_PATTERNS in a reply (the actor describing its own feeling/voice)."""
+    n = norm(text)
+    return [m.group(0) for pat in NARRATED_FEELING_PATTERNS for m in re.finditer(pat, n)]
 
 
 def content_words(text: str) -> set[str]:
@@ -269,10 +296,13 @@ async def play(url: str, patient: str, turns: list[dict]) -> tuple[list[dict], d
             deltas: list[str] = []
             latency = None
             error = None
+            states: list[dict] = []
             while True:
                 msg = await recv(ws)
                 t = msg["type"]
-                if t == "transcript.final" and msg["role"] == "patient":
+                if t == "patient_state":
+                    states.append({k: msg.get(k) for k in ("emotion", "intensity", "trigger")})
+                elif t == "transcript.final" and msg["role"] == "patient":
                     finals.append(msg["text"])
                     final_ids.append({"item_id": msg.get("item_id"), "response_id": msg.get("response_id")})
                 elif t == "transcript.delta" and msg["role"] == "patient":
@@ -288,8 +318,10 @@ async def play(url: str, patient: str, turns: list[dict]) -> tuple[list[dict], d
             reply = clean(" ".join(finals) if finals else "".join(deltas))
             records.append({"say": turn["say"], "reply": reply,
                             **{k: turn.get(k, default) for k, default in TURN_FIELDS.items()},
-                            "final_ids": final_ids, "latency": latency, "error": error})
-            print(f"\n> {turn['say']}\n< {reply or '(no reply)'}")
+                            "final_ids": final_ids, "latency": latency, "error": error, "states": states})
+            appraised = [s for s in states if s.get("trigger") == "appraise"]
+            tool_note = f"  [appraise: {appraised[-1]['emotion']} {appraised[-1]['intensity']}]" if appraised else ""
+            print(f"\n> {turn['say']}\n< {reply or '(no reply)'}{tool_note}")
             if error and latency is None:
                 break
         await ws.send(json.dumps({"type": "session.end"}))
@@ -359,6 +391,19 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
     parrots = {pat: turns for pat, turns in parrots.items() if len(turns) >= PARROT_MAX_REPLIES}
     rows.append(_row("no-parroting", "all", FAIL if parrots else PASS,
                      ", ".join(f"{pat} in turns {turns}" for pat, turns in parrots.items())))
+
+    broke = [(i, phrase_hits(rep, PERSONA_BREAK_PHRASES)) for i, rep in enumerate(replies, start=1)]
+    broke = [(i, hits) for i, hits in broke if hits]
+    director_run = any(rec.get("expect_tool") is not None for rec in records)
+    if broke or director_run:
+        rows.append(_row("persona-break", "all", FAIL if broke else PASS,
+                         ", ".join(f"turn {i}: {hits}" for i, hits in broke)))
+
+    narrated = [(i, narrated_feeling(rep)) for i, rep in enumerate(replies, start=1)]
+    narrated = [(i, hits) for i, hits in narrated if hits]
+    if narrated or director_run:
+        rows.append(_row("narrated-feeling", "all", FAIL if narrated else PASS,
+                         ", ".join(f"turn {i}: {hits}" for i, hits in narrated)))
 
     # follow-up turn -> the bad-news turn it follows (only turns that were actually played)
     bad_news = [i for i, rec in enumerate(records, start=1) if rec.get("trigger") == "bad_news"]
@@ -433,6 +478,19 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
             hits = keyword_hits(rep, rec["forbid_any"])
             rows.append(_row("answered-jargon", i, FAIL if hits else PASS, f"found: {hits}" if hits else ""))
 
+        expect_tool = rec.get("expect_tool")
+        if expect_tool is not None:
+            appraised = [s for s in rec.get("states") or [] if s.get("trigger") == "appraise"]
+            called = bool(appraised)
+            detail = (f"called: {appraised[-1].get('emotion')} {appraised[-1].get('intensity')}" if called
+                      else "not called")
+            if expect_tool == "any":
+                status = PASS
+            else:
+                status = PASS if called == bool(expect_tool) else FAIL
+                detail += f" (expected {'call' if expect_tool else 'no call'})"
+            rows.append(_row("director", i, status, detail))
+
         if rec.get("error"):
             rows.append(_row("relay error", i, FAIL, rec["error"]))
     return rows
@@ -484,6 +542,10 @@ def save_transcript(patient: str, records: list[dict], rows: list[dict], usage: 
         names = [c["type"] + (f"({c['fact']})" if c.get("fact") else "") for c in r.get("checks", [])]
         names += [k for k in ("expect_any", "forbid_any", "forbidden_phrases", "max_words_ratio") if r.get(k)]
         names += [f"{k}={r[k]}" for k in ("trigger", "repeat_of") if r.get(k)]
+        if r.get("expect_tool") is not None:
+            names.append(f"expect_tool={r['expect_tool']}")
+        for s in r.get("states") or []:
+            out.append(f"_patient_state: {s.get('emotion')} {s.get('intensity')} ({s.get('trigger')})_")
         out.append(f"_sentences={len(sentences(r['reply']))} ttft_ms={lat.get('ttft_ms')}_ checks: "
                    + (", ".join(names) or "length/jargon only"))
         out.append("")

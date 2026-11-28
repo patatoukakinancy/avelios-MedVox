@@ -1,13 +1,23 @@
+import asyncio
 import logging
+import time
 
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
+from . import eval_adapter
+from . import evaluate as eval_mod
 from . import session as session_mod
 from .cases import CaseNotFound, InvalidPatientId, list_patients, load_case
 from .config import get_cors_origins, get_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("medvox.evaluate")
+
+# Broken rubric.json stops the server at import, before the first request.
+eval_mod.get_rubric()
 
 app = FastAPI(title="Standardized Patient Voice Simulator")
 
@@ -16,7 +26,7 @@ CORS_ORIGINS = get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_methods=["GET", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
     allow_credentials=False,
 )
@@ -24,12 +34,62 @@ app.add_middleware(
 # Injection points for tests (fake upstream, test settings). No network in tests.
 settings_provider = get_settings
 upstream_connect = session_mod.default_connect
+evaluate_call = eval_adapter.call  # async (settings, instructions, content, schema) -> (raw dict, usage)
 
 
 @app.get("/patients")
 def get_patients() -> list[dict]:
     """[{patient_id, public_card}] only. Hidden clinical data never leaves the backend."""
     return list_patients()
+
+
+def _http_error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+
+
+@app.post("/evaluate")
+async def post_evaluate(request: Request) -> JSONResponse:
+    """Body parsed by hand so a bad request is always 400 {error}, never FastAPI's 422 {detail}."""
+    started = time.monotonic()
+    try:
+        body = await request.json()
+    except Exception:
+        return _http_error(400, "bad_request", "body must be JSON")
+    try:
+        req = eval_mod.EvalRequest.model_validate(body)
+    except ValidationError:
+        return _http_error(400, "bad_request",
+                           f"expected patient_id and 1-{eval_mod.MAX_LINES} transcript lines "
+                           f"(role user|patient, non-empty text up to {eval_mod.MAX_CHARS} characters)")
+    try:
+        load_case(req.patient_id)  # validity only; case content is never used here
+    except InvalidPatientId:
+        return _http_error(400, "bad_request", "invalid patient_id")
+    except (CaseNotFound, ValueError):
+        return _http_error(404, "not_found", "unknown patient_id")
+
+    lines = req.transcript
+    n_user = sum(1 for l in lines if l.role == "user")
+    settings = settings_provider()
+    if not settings.eval_model or not settings.openai_api_key:
+        log.warning("evaluate lines=%d status=502 reason=not configured", len(lines))
+        return _http_error(502, "evaluation_failed", "evaluation is not configured")
+
+    rubric = eval_mod.get_rubric()
+    instructions, content, schema = eval_mod.build_model_input(lines, rubric)
+    try:
+        raw, usage = await asyncio.wait_for(evaluate_call(settings, instructions, content, schema),
+                                            timeout=settings.eval_timeout_seconds)
+    except (eval_adapter.EvalFailed, asyncio.TimeoutError) as exc:
+        reason = str(exc) if isinstance(exc, eval_adapter.EvalFailed) else "model timeout"
+        log.warning("evaluate lines=%d user_lines=%d status=502 duration_ms=%d reason=%s",
+                    len(lines), n_user, (time.monotonic() - started) * 1000, reason)
+        return _http_error(502, "evaluation_failed", "the evaluation could not be completed")
+    items = eval_mod.build_items(raw, lines, rubric)
+    log.info("evaluate lines=%d user_lines=%d covered=%d/%d status=200 duration_ms=%d in_tok=%s out_tok=%s",
+             len(lines), n_user, sum(i["turn"] is not None for i in items), len(items),
+             (time.monotonic() - started) * 1000, usage.get("input_tokens"), usage.get("output_tokens"))
+    return JSONResponse({"patient_id": req.patient_id, "items": items})
 
 
 async def _reject(ws: WebSocket, code: str, message: str) -> None:

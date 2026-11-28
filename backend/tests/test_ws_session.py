@@ -262,6 +262,10 @@ def test_speech_started_forwarded_and_voice_latency(harness):
         ws.receive_json()
         ws.send_json({"type": "audio.append", "audio": AUDIO_100MS})
         msgs = recv_until(ws, "latency")
+        # End the session explicitly: leaving the block mid-session lets TestClient cancel the app during
+        # cleanup, which intermittently surfaced as concurrent.futures.CancelledError (pre-existing race).
+        ws.send_json({"type": "session.end"})
+        recv_until(ws, "session.ended")
     assert msgs[0] == {"type": "speech.started"}
     assert msgs[1] == {"type": "audio.delta", "audio": AUDIO_100MS}
     lat = msgs[-1]

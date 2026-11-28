@@ -27,6 +27,21 @@ class Settings:
     # Lowest documented effort; "none" omits the field for models without reasoning.
     reasoning_effort: str | None = "minimal"
     latency_log_path: Path = DEFAULT_LATENCY_LOG
+    # Actor + director: appraise tool, follow-up reply with a delivery directive.
+    director_enabled: bool = True
+    director_mode: str = "rules"  # only "rules" exists; anything else falls back to rules
+    tool_timeout_ms: int = 2500   # tool response.created -> done; then cancel and answer without directive
+    max_tool_rounds: int = 2      # tool responses that get a follow-up, per student turn
+    max_appraise_per_session: int = 10
+    # Selective disclosure by tool gating: locked facts only through reveal_fact (independent of the director).
+    reveal_tool_enabled: bool = True
+    max_reveals_per_session: int = 20
+    debug_events: bool = False  # debug.hello / debug.reveal to the client (fact ids!): behavior_check only, never demo
+    # POST /evaluate (Responses API). Empty eval_model -> evaluation_failed.
+    eval_model: str = ""
+    eval_timeout_seconds: float = 20  # frontend waits 30 s; clamped to [1, 25]
+    eval_reasoning_effort: str | None = "low"
+    eval_max_output_tokens: int = 2000  # includes reasoning tokens
 
     @property
     def upstream_configured(self) -> bool:
@@ -50,6 +65,25 @@ def _num(name: str, default, cast):
     except ValueError:
         log.warning("invalid number in %s, using default", name)  # name only, never the value
         return default
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    log.warning("invalid boolean in %s, using default", name)
+    return default
+
+
+def _director_mode() -> str:
+    mode = _str("DIRECTOR_MODE", "rules").lower()
+    if mode != "rules":
+        log.warning("DIRECTOR_MODE %r not supported, using rules", mode)
+    return "rules"
 
 
 DEFAULT_CORS_ORIGINS = (
@@ -78,6 +112,7 @@ def get_cors_origins() -> list[str]:
 def get_settings() -> Settings:
     load_env()
     effort = _str("REASONING_EFFORT", "minimal")
+    eval_effort = _str("EVAL_REASONING_EFFORT", "low")
     return Settings(
         openai_api_key=_str("OPENAI_API_KEY"),
         realtime_model=_str("REALTIME_MODEL"),
@@ -90,4 +125,16 @@ def get_settings() -> Settings:
         vad_prefix_padding_ms=_num("VAD_PREFIX_PADDING_MS", 300, int),
         reasoning_effort=None if effort.lower() == "none" else effort,
         latency_log_path=Path(_str("LATENCY_LOG_PATH")) if _str("LATENCY_LOG_PATH") else DEFAULT_LATENCY_LOG,
+        director_enabled=_bool("DIRECTOR_ENABLED", True),
+        director_mode=_director_mode(),
+        tool_timeout_ms=max(100, _num("TOOL_TIMEOUT_MS", 2500, int)),
+        max_tool_rounds=max(1, _num("MAX_TOOL_ROUNDS", 2, int)),  # 0 would leave tool turns unanswered
+        max_appraise_per_session=max(0, _num("MAX_APPRAISE_PER_SESSION", 10, int)),
+        reveal_tool_enabled=_bool("REVEAL_TOOL_ENABLED", True),
+        max_reveals_per_session=max(0, _num("MAX_REVEALS_PER_SESSION", 20, int)),
+        debug_events=_bool("DEBUG_EVENTS", False),
+        eval_model=_str("EVAL_MODEL"),
+        eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),
+        eval_reasoning_effort=None if eval_effort.lower() == "none" else eval_effort,
+        eval_max_output_tokens=max(16, _num("EVAL_MAX_OUTPUT_TOKENS", 2000, int)),
     )
