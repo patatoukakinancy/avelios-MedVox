@@ -19,12 +19,9 @@ interface Props {
 // The bar under the call picture. Nothing in it starts without the student pressing it.
 export function CallControls(props: Props) {
   const { voice, camera, recorder, micRef, typing, onToggleMic, onToggleTyping, onToggleRecording, onEnd } = props
-  const { micState, micError, patientSpeaking } = voice
+  const { micState, micError } = voice
   const micOn = micState === 'on'
   const cameraOn = camera.state === 'on'
-  const status = patientSpeaking
-    ? 'Patient is speaking'
-    : { off: 'Microphone off', starting: 'Starting microphone…', on: 'Listening' }[micState]
 
   return (
     <div className="call-controls">
@@ -85,22 +82,6 @@ export function CallControls(props: Props) {
           <path d="M3 14.500c5-5 13-5 18 0l-2.300 2.300-3.200-1.600v-2.400a11 11 0 0 0-7 0v2.400l-3.200 1.600z" />
         </CallButton>
       </div>
-      <p className="call-note" role="status">
-        {status}
-      </p>
-      <p className="call-note">Use headphones, so the patient's voice does not reach the microphone.</p>
-      {/* What goes into the file is decided when the recording starts. */}
-      {canRecord && !recorder.kind && (
-        <p className="call-note">
-          {cameraOn ? 'Record saves video of the call.' : 'With the camera off, Record saves audio only.'}
-        </p>
-      )}
-      {recorder.kind && (
-        <p className="call-note">
-          Recording {recorder.kind}. Your voice is recorded only while the microphone is on.
-          {recorder.kind === 'audio' && cameraOn && ' To include video, stop and record again.'}
-        </p>
-      )}
     </div>
   )
 }

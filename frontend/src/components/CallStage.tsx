@@ -38,7 +38,7 @@ interface Props {
 }
 
 // The voice consultation as a video call: the patient fills the picture, and who is talking
-// shows instead of what is being said. The text status for screen readers is in CallControls.
+// shows instead of what is being said. The text status for screen readers is in CallNotes.
 export function CallStage({ voice, patientId, transcript, live, sex, hint, cameraStream, recording, frameRef, micRef, children }: Props) {
   const { getLevels, patientSpeaking } = voice
   const profile = avatarProfile(patientId)

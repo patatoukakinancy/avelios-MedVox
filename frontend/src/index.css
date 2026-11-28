@@ -120,6 +120,22 @@ input:focus-visible {
   font-weight: 700;
 }
 
+/* A patient's head, cut from the drawing. PatientPortrait places the image. */
+.portrait {
+  position: relative;
+  flex: none;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--accent-soft);
+}
+
+.portrait img {
+  position: absolute;
+  max-width: none;
+}
+
 /* Patient selection */
 
 .intro {
@@ -738,10 +754,18 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
-.call-note {
-  margin: 4px 0 0;
-  color: #c9d7d9;
-  font-size: 0.82rem;
+/* Footnotes under the dark stage, on the page's own background. */
+.call-notes {
+  flex: none;
+  margin: -8px 0 12px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.call-notes p {
+  margin: 2px 0 0;
 }
 
 .call-error {

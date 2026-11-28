@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent, type UIEvent } from 'react'
 import { Avatar } from '../components/Avatar'
 import { CallControls } from '../components/CallControls'
+import { CallNotes } from '../components/CallNotes'
 import { CallStage } from '../components/CallStage'
 import { Debrief } from '../components/Debrief'
 import { RecordingList } from '../components/RecordingList'
@@ -192,6 +193,10 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
             </li>
           ))}
         </ol>
+      )}
+
+      {showCall && ready && (
+        <CallNotes voice={session.voice} cameraOn={camera.state === 'on'} recording={recorder.kind} />
       )}
 
       {!ended && <RecordingList recordings={recorder.recordings} />}
