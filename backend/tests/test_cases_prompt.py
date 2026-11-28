@@ -180,12 +180,14 @@ def _generic_case():
     return load_case("case_01").model_copy(update={"patient_id": "case_77"})
 
 
-def test_reactions_block_file_is_the_seven_line_text():
+def test_reactions_block_file_is_the_ten_line_text():
     block = prompt_mod.load_reactions()
     lines = block.splitlines()
-    assert len(lines) == 7
+    assert len(lines) == 10
     assert lines[0].startswith("REACTIONS (your feelings change how you speak")
     assert lines[-1].startswith("- Show feeling only through your words and rhythm")
+    assert "Sorry, I didn't catch that." in lines[-2]
+    assert "Example: Student: Any dysuria? Patient: Sorry, any what?" in lines[2]
 
 
 @pytest.mark.parametrize("pid,persona", [("case_01", "stoic_downplayer"), ("case_02", "anxious_talker"),
