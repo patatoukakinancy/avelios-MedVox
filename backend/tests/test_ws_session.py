@@ -142,6 +142,8 @@ def test_bad_messages_keep_session_alive(harness):
             assert ws.receive_json()["code"] == "bad_message"
         ws.send_json({"type": "text.send", "text": "hello"})
         assert recv_until(ws, "latency")[-1]["turn"] == 1
+        ws.send_json({"type": "session.end"})  # end explicitly: leaving the with-block mid-teardown races the portal
+        recv_until(ws, "session.ended")
 
 
 def test_audio_over_1mb_rejected(harness):
@@ -164,6 +166,8 @@ def test_fallback_drops_reasoning(harness):
     harness["script"] = script
     with TestClient(main.app).websocket_connect("/ws/session?patient_id=case_01&mode=voice") as ws:
         assert ws.receive_json()["mode"] == "voice"
+        ws.send_json({"type": "session.end"})
+        recv_until(ws, "session.ended")
     ups = harness["ups"]
     assert len(ups) == 2
     assert "reasoning" in ups[0].sent[0]["session"] and "reasoning" not in ups[1].sent[0]["session"]
@@ -178,6 +182,8 @@ def test_fallback_to_text(harness):
     harness["script"] = script
     with TestClient(main.app).websocket_connect("/ws/session?patient_id=case_01&mode=voice") as ws:
         assert ws.receive_json()["mode"] == "text"
+        ws.send_json({"type": "session.end"})
+        recv_until(ws, "session.ended")
     assert len(harness["ups"]) == 3
 
 
