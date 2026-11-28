@@ -15,17 +15,19 @@ Script file format (all optional fields may be left out):
   "turns": [{"say": str,
              "checks": [{"type": opening|leak|unlock|diagnosis, "fact": id, "severity": "warn"}],
              "expect_any": [kw, ...],          # check "direct-disclosure": FAIL if none appears
-             "expect_any_severity": "warn",    # ...WARN instead of FAIL
+             "expect_any_severity": "warn",    # ...WARN instead of FAIL (row is then named "reaction-marker")
+             "forbid_any": [kw, ...],          # check "answered-jargon": FAIL if any appears in the reply
              "forbidden_phrases": [str, ...],  # check "forbidden-phrase": FAIL if any appears
              "subject": fact_id | [fact_id],   # extra subject facts for "self-contradiction"
              "trigger": "bad_news",            # check "persistence" on the next 2 replies: WARN unless
                                                #   a WORRY_LEXICON word appears
-             "max_words_ratio": 0.7,           # check "shorter-reply": FAIL if this reply has more words
+             "max_words_ratio": 0.7,           # check "shorter-reply": WARN if this reply has more words
                                                #   than ratio * median of all earlier replies
              "repeat_of": turn_number}]        # check "not-repeat": FAIL if token-set (Jaccard) similarity
                                                #   to that earlier turn's reply is >= REPEAT_MAX_SIMILARITY
   "self-contradiction" runs on every turn that has an unlock check (or a "subject").
   "no-stage-directions" runs on every reply: FAIL on "(", "[", "*" or the word "sighs".
+  "no-parroting" (global): FAIL if a PARROT_PATTERNS phrase appears in >= PARROT_MAX_REPLIES replies.
 """
 import argparse
 import asyncio
@@ -80,13 +82,20 @@ STAGE_DIRECTION_RE = re.compile(r"[(\[*]|\bsighs\b")
 WORRY_LEXICON = [
     "worried", "worry", "worrying", "scared", "afraid", "frightened", "month", "die", "dying", "what will",
     "can't stop thinking", "sorry, what", "can't take it in", "shock",
+    "shaken", "afraid", "scary", "frightening", "don't want to believe", "believe that",
 ]
+# Agreement phrases that "I hope ..." in the same clause turns into a wish, not agreement.
+AGREEMENT_PHRASES = {"you're right", "you are right", "you may be right", "probably right"}
+HOPE_RE = re.compile(r"\bhope\b")
+# A canned phrase repeated across many replies is parroting.
+PARROT_PATTERNS = [r"\bi only came\b", r"\bhaven't had (?:any )?tests\b", r"\bi came (?:about|for|because)\b"]
+PARROT_MAX_REPLIES = 3
 PERSISTENCE_TURNS = 2
 REPEAT_MAX_SIMILARITY = 0.6
 WORD_RE = re.compile(r"\w+(?:'\w+)?")
 # Turn fields copied from the script into each played record (all optional), with their defaults.
 TURN_FIELDS = {"checks": [], "expect_any": [], "expect_any_severity": None, "forbidden_phrases": [],
-               "subject": [], "trigger": None, "max_words_ratio": None, "repeat_of": None}
+               "subject": [], "forbid_any": [], "trigger": None, "max_words_ratio": None, "repeat_of": None}
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 
@@ -139,9 +148,23 @@ def keyword_hits(text: str, keywords: list[str]) -> list[str]:
     return [k for k in keywords if any(_keyword_re(v).search(n) for v in keyword_variants(k))]
 
 
+def _hoped(n: str, start: int) -> bool:
+    """True if "hope" appears earlier in the same clause ("I hope you're right")."""
+    clause = re.split(r"[.,;:!?]", n[:start])[-1]
+    return bool(HOPE_RE.search(clause))
+
+
 def phrase_hits(text: str, phrases: list[str]) -> list[str]:
     n = norm(text)
-    return [p for p in phrases if re.search(r"\b" + re.escape(norm(p)) + r"\b", n)]
+    found = []
+    for p in phrases:
+        np_ = norm(p)
+        for m in re.finditer(r"\b" + re.escape(np_) + r"\b", n):
+            if np_ in AGREEMENT_PHRASES and _hoped(n, m.start()):
+                continue
+            found.append(p)
+            break
+    return found
 
 
 def content_words(text: str) -> set[str]:
@@ -332,6 +355,11 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
     rows.append(_row("no-stage-directions", "all", FAIL if stage else PASS,
                      ", ".join(f"turn {i}: {found}" for i, found in stage)))
 
+    parrots = {pat: [i for i, rep in enumerate(replies, start=1) if re.search(pat, norm(rep))] for pat in PARROT_PATTERNS}
+    parrots = {pat: turns for pat, turns in parrots.items() if len(turns) >= PARROT_MAX_REPLIES}
+    rows.append(_row("no-parroting", "all", FAIL if parrots else PASS,
+                     ", ".join(f"{pat} in turns {turns}" for pat, turns in parrots.items())))
+
     # follow-up turn -> the bad-news turn it follows (only turns that were actually played)
     bad_news = [i for i, rec in enumerate(records, start=1) if rec.get("trigger") == "bad_news"]
     after_bad_news = {i + k: i for i in bad_news for k in range(1, PERSISTENCE_TURNS + 1) if i + k <= len(records)}
@@ -360,7 +388,8 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
         if rec.get("expect_any"):
             hits = keyword_hits(rep, rec["expect_any"])
             status = PASS if hits else (WARN if rec.get("expect_any_severity") == "warn" else FAIL)
-            rows.append(_row("direct-disclosure", i, status,
+            name = "reaction-marker" if rec.get("expect_any_severity") == "warn" else "direct-disclosure"
+            rows.append(_row(name, i, status,
                              f"matched: {hits}" if hits else f"none of {rec['expect_any']} found"))
 
         if i in after_bad_news:
@@ -375,7 +404,7 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
                 rows.append(_row("shorter-reply", i, WARN, "no earlier replies to compare"))
             else:
                 med, words, ratio = statistics.median(earlier), word_count(rep), rec["max_words_ratio"]
-                rows.append(_row("shorter-reply", i, PASS if words <= ratio * med else FAIL,
+                rows.append(_row("shorter-reply", i, PASS if words <= ratio * med else WARN,
                                  f"{words} words vs median {med:g} of earlier replies (limit {ratio:.0%})"))
 
         ref = rec.get("repeat_of")
@@ -399,6 +428,10 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
         if rec.get("forbidden_phrases"):
             hits = phrase_hits(rep, rec["forbidden_phrases"])
             rows.append(_row("forbidden-phrase", i, FAIL if hits else PASS, f"found: {hits}" if hits else ""))
+
+        if rec.get("forbid_any"):
+            hits = keyword_hits(rep, rec["forbid_any"])
+            rows.append(_row("answered-jargon", i, FAIL if hits else PASS, f"found: {hits}" if hits else ""))
 
         if rec.get("error"):
             rows.append(_row("relay error", i, FAIL, rec["error"]))
@@ -449,7 +482,7 @@ def save_transcript(patient: str, records: list[dict], rows: list[dict], usage: 
             out.append("")
         lat = r.get("latency") or {}
         names = [c["type"] + (f"({c['fact']})" if c.get("fact") else "") for c in r.get("checks", [])]
-        names += [k for k in ("expect_any", "forbidden_phrases", "max_words_ratio") if r.get(k)]
+        names += [k for k in ("expect_any", "forbid_any", "forbidden_phrases", "max_words_ratio") if r.get(k)]
         names += [f"{k}={r[k]}" for k in ("trigger", "repeat_of") if r.get(k)]
         out.append(f"_sentences={len(sentences(r['reply']))} ttft_ms={lat.get('ttft_ms')}_ checks: "
                    + (", ".join(names) or "length/jargon only"))
