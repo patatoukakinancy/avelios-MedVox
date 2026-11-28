@@ -31,13 +31,18 @@
   Voice: a reveal call before the transcript waits up to TRANSCRIPT_WAIT_MS (800) for it, then fails closed.
 - English-only gate: `tools.looks_non_english` (non-Latin script or de/fr/es/it stopwords). Text: the server sends a
   fixed "didn't catch that" reply (no tools). Voice: reveal_fact fails closed; voice `transcript_lag_ms` is logged.
+- Consistency ledger (app/ledger.py, log only): after each patient reply, numbers and medicine names must exist in what the
+  patient may know (prompt content + revealed locked facts; student echo exempt). Logs `ledger locked_drug|locked_number|
+  invented_* value=.. fact_id=..` and `ledger replies=N violations=M locked_leaks=K` at session end ("0 leaks in N turns").
+  Numbers that also occur elsewhere in the case are not flagged; medicine names are the strong signal.
+- P2 voice (classify before replying, no tools) rejected: measured transcript_lag_ms median ~314 ms (286-405, n=10) > 300.
 - Barge-in: cancel + truncate to heard audio; output of a cancelled response (incl. final transcript) is dropped.
 - POST /evaluate: model returns item_id -> turn|null only; section/label/critical come from rubric.json; `hint` is
   model-only. Needs EVAL_MODEL; any failure is 502 evaluation_failed. Verified: 12/12 identical runs.
 - Prompt wording lives in schema/patient_system_prompt.md and app/reactions_block.md; tests assert key phrases.
 
 ## Checks
-- `pytest -q` (605 offline tests; test_case_lint.py checks case data: patterns, <= 2 sentences / 25 words). Live (ask first): scripts/behavior_check.py, scripts/eval_check.py [--repeat 3].
+- `pytest -q` (624 offline tests; test_case_lint.py checks case data: patterns, <= 2 sentences / 25 words). Live (ask first): scripts/behavior_check.py, scripts/eval_check.py [--repeat 3].
 - Server restart on Windows: stop the python/uvicorn PIDs on :8000 (netstat -ano | findstr :8000), start detached with
   redirected logs in backend/logs/. Never read .env; scripts/check_env.py prints set/unset only.
 

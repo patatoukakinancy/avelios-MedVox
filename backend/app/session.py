@@ -15,6 +15,7 @@ from . import realtime_adapter as rt
 from . import tools as tools_mod
 from .config import Settings
 from .latency import LatencyTracker, append_jsonl
+from .ledger import build_ledger
 from .models import PatientCase
 from .personas import persona_for
 from .prompt import (locked_facts, render_prompt, render_reply_instructions,
@@ -115,6 +116,7 @@ class SessionRelay:
         self._deferred: set[asyncio.Task] = set()  # response.done handling waiting for that transcript
         self._committed_at: dict[str, float] = {}  # voice: user audio item id -> committed time
         self._not_english_seq = 0
+        self._ledger = build_ledger(case)  # post-hoc consistency checks, log only
         self._epoch = 0  # bumped on every new student input (speech start, interrupt, text.send)
         self._resp_epoch: dict[str, int] = {}
         self._resp_created: dict[str, float] = {}
@@ -170,6 +172,8 @@ class SessionRelay:
         self._ended = True
         reason = self._end_reason or "error"
         log.info("session %s ended reason=%s turns=%d secs=%.1f", self.session_id, reason, self.latency.turns, self._now() - self._started)
+        log.info("session %s ledger replies=%d violations=%d locked_leaks=%d", self.session_id, self._ledger.turns,
+                 len(self._ledger.violations), self._ledger.leaks)
         await self._send({"type": "session.ended", "reason": reason, "turns": self.latency.turns, "usage": self.usage})
 
     async def _close_upstream(self, up: Upstream | None) -> None:
@@ -484,11 +488,23 @@ class SessionRelay:
                     self._log_transcript_lag(m.get("item_id"))
                     self._tool_ctx.last_student_text = m["text"]
                     self._transcript_ready.set()
+            elif m.get("type") == "transcript.final" and m.get("role") == "patient" and isinstance(m.get("text"), str):
+                self._check_ledger(m["text"])
             await self._send(m)
 
     def _counts_for_turn(self, response_id: str | None) -> bool:
         """Output of an older response (superseded by new speech) must not time the new turn."""
         return self.latency.owns(response_id, self._resp_turn.keys())
+
+    def _check_ledger(self, reply: str) -> None:
+        """Log-only (the audio is already out in voice): numbers, medicines and locked facts vs what may be known."""
+        try:
+            found = self._ledger.check(reply, self._tool_ctx.last_student_text or "", self._tool_ctx.revealed)
+        except Exception as exc:  # a checker bug must never touch the session
+            log.error("session %s ledger failed: %s", self.session_id, type(exc).__name__)
+            return
+        for v in found:
+            log.warning("session %s ledger %s value=%s fact_id=%s", self.session_id, v.kind, v.value, v.fact_id or "-")
 
     def _not_english_create(self) -> dict:
         tool_choice = "none" if self._followup_tool_choice else None
