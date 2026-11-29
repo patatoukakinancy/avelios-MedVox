@@ -60,8 +60,16 @@ Use `?transport=mock` for UI work.
   in a sentence with no negation. A hand moves only to the chest and jaw, and only when those
   drawings exist; otherwise the face and gaze react. Timing is estimated at 15 characters per
   second (`avatar/behaviour.ts`).
+- Under the body language is the mood, from the server's `patient_state` message (CONTRACT.md).
+  It lasts until the server changes it, and shows in the brows, eyes, gaze, mouth, blinking,
+  head and shoulders. `avatar/moods.ts` says how each emotion looks: sadness is `hurt`, anxiety
+  `worried`, anger `defensive`. Intensity 1 to 3 sets how strongly it shows, and
+  `expressiveness` in `avatar/profiles.ts` how openly each patient shows it. A mood never
+  moves a hand. The same rules hold for every patient, with no case information.
 - When the student talks over the patient, the body language stops with the voice: the avatar
-  is told by the same `speech.started` handling, not by the microphone level.
+  is told by the same `speech.started` handling, not by the microphone level. The mood stays.
+- A mood must not look like a sign of illness: faces stay symmetric, the skin never changes,
+  the lids only drop a little, and breathing keeps its pace.
 - `avatar/profiles.ts` sets each patient's drawings and manner. It reaches the browser: visible
   behaviour only, never a clinical fact.
 - If a patient's drawing is missing, the earlier simple drawing is shown and the consultation
@@ -84,8 +92,9 @@ keep nothing else there. Git ignores any other file in it.
   of the case. If that agreement is withdrawn, deleting the files is not enough: they stay in the
   git history, which then has to be rewritten, and copies may already exist elsewhere.
 - The drawings are 896 x 1200, facing forward, with the mouth closed and the eyes open. Talking,
-  blinking, eyebrows, smile and head movement are all made from that one drawing: the lips part,
-  the jaw drops, and the inside of the mouth is drawn by the code.
+  blinking, gaze, eyelids, eyebrows, mouth shape, head and shoulder movement are all made from
+  that one drawing: the lips part, the jaw drops, and the inside of the mouth and the creases of
+  a frown are drawn by the code.
 - A hand drawing is the base drawing with only the arm moved, aligned to within a few pixels. Only
   the arm's area is used (`hands` in `faces.ts`), with a soft join. The change of pose is a quick
   fade, not a moving arm.
@@ -100,8 +109,10 @@ keep nothing else there. Git ignores any other file in it.
 ### Trying it without cost
 
 With `?transport=mock`, choose "Type": the mock repeats what you type as the patient's
-words, so `My dad had a heart attack.` makes the patient look worried. With the microphone on,
-your own speech is played back and drives the lip-sync. A test that reads pixels from the
+words, so `My dad had a heart attack.` makes the patient look worried. A tag in front sets the
+mood, as the server would: `[defensive 3] Leave it, doctor.`, `[hurt 2] It has been quiet.`,
+`[worried 1] Is it serious?` or `[neutral] Right then.` (any emotion in CONTRACT.md, intensity
+1 to 3). With the microphone on, your own speech is played back and drives the lip-sync. A test that reads pixels from the
 patient's canvas slows the page badly; the app never does.
 
 ## History-taking feedback (`POST /evaluate`)

@@ -162,6 +162,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
           voice={session.voice}
           patientId={patient.patient_id}
           transcript={session.transcript}
+          mood={session.patientMood}
           live={ready}
           sex={card.sex}
           hint={emptyHint}

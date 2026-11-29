@@ -1,9 +1,10 @@
 // Fake voice-mode server: detects speech by volume and plays your own words back.
 // A typed question gets a short tone as its spoken reply, and the same words as the reply's
-// text: type "My chest feels tight." to try the avatar's body language.
+// text: type "My chest feels tight." to try the avatar's body language. A tag in front sets
+// the mood, as in "[defensive 3] Leave it, doctor." (an emotion from CONTRACT.md, 1 to 3).
 // A rough stand-in for the backend's speech detection, for local testing only.
 import { floatToPcm16Base64, pcm16Base64ToFloat, SAMPLE_RATE } from '../audio/pcm'
-import type { PatientSummary, ServerMessage } from '../protocol'
+import { EMOTIONS, type PatientSummary, type ServerMessage } from '../protocol'
 import { EPILOGUE_MIN_TURNS, MOCK_EPILOGUE } from './mockEpilogue'
 import type { SessionEvent, Transport } from './transport'
 
@@ -17,6 +18,17 @@ const MAX_CHUNKS = 375 // about 15 s
 function rms(base64: string) {
   const samples = pcm16Base64ToFloat(base64)
   return Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / (samples.length || 1))
+}
+
+const MOOD_TAG = /^\s*\[([a-z]+)(?:\s+([1-3]))?\]\s*/
+
+// "[worried 2] Is it serious?" -> the mood, and what is left of the text.
+function readMoodTag(text: string) {
+  const match = MOOD_TAG.exec(text)
+  const emotion = EMOTIONS.find((name) => name === match?.[1])
+  if (!match || !emotion) return { mood: null, rest: text }
+  const intensity = emotion === 'neutral' ? 0 : Number(match[2] ?? 2)
+  return { mood: { emotion, intensity }, rest: text.slice(match[0].length) }
 }
 
 // The spoken reply to a typed question: a soft, wavering tone in 40 ms chunks, about as long
@@ -88,7 +100,9 @@ export function openMockVoiceTransport(
     turns += 1
     emit({ type: 'transcript.final', role: 'user', item_id: `user_${turns}`, text: question })
     const item_id = `patient_${turns}`
-    const text = question
+    const { mood, rest } = readMoodTag(question)
+    if (mood) emit({ type: 'patient_state', ...mood, trigger: 'appraise' }, 100)
+    const text = rest || 'Right.'
     const chunks = typedReplyAudio(text)
     emit({ type: 'transcript.delta', role: 'patient', item_id, text }, 300)
     chunks.forEach((audio, i) => emit({ type: 'audio.delta', audio }, 300 + i * 10))

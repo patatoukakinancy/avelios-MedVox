@@ -1,4 +1,4 @@
-import type { ServerMessage } from '../protocol'
+import { EMOTIONS, type ServerMessage } from '../protocol'
 
 type Fields = Record<string, unknown>
 
@@ -23,6 +23,10 @@ const VALIDATORS: Record<ServerMessage['type'], (m: Fields) => boolean> = {
     isString(m.takeaway) &&
     // The type of the audio matters only when there is audio.
     (m.audio === null || (isString(m.audio) && (m.audio_mime === 'audio/mpeg' || m.audio_mime === 'audio/wav'))),
+  // CONTRACT.md: unknown values are ignored.
+  patient_state: (m) =>
+    (EMOTIONS as readonly unknown[]).includes(m.emotion) &&
+    (m.intensity === 0 || m.intensity === 1 || m.intensity === 2 || m.intensity === 3),
   'session.ended': (m) => isString(m.reason),
 }
 
