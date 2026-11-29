@@ -86,14 +86,16 @@ export function Submissions({ role, onBack }: Props) {
 
   return (
     <main>
-      <header className="intro">
+      <header className="intro split">
         <p className="brand">{teacher ? 'MedVox · Teacher' : 'MedVox · Student'}</p>
-        <h1>{teacher ? 'Student recordings' : 'My recordings and feedback'}</h1>
-        <p className="muted">
-          {teacher
-            ? 'Watch or listen to what students sent, then leave a comment.'
-            : 'Recordings you sent from this browser, with your teacher’s comments.'}
-        </p>
+        <div>
+          <h1>{teacher ? 'Student recordings' : 'My recordings and feedback'}</h1>
+          <p className="muted">
+            {teacher
+              ? 'Watch or listen to what students sent, then leave a comment.'
+              : 'Recordings you sent from this browser, with your teacher’s comments.'}
+          </p>
+        </div>
         <div className="intro-actions">
           <BackButton onClick={onBack} />
         </div>
