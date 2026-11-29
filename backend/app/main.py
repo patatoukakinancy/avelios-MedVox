@@ -4,7 +4,7 @@ import time
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 from . import case_generator as gen_mod
@@ -13,7 +13,8 @@ from . import eval_adapter
 from . import gen_adapter
 from . import evaluate as eval_mod
 from . import session as session_mod
-from .cases import CaseLimitReached, CaseNotFound, InvalidPatientId, list_patients, load_case, save_case
+from .cases import (CaseLimitReached, CaseNotFound, CaseProtected, InvalidPatientId, delete_case, list_patients,
+                    load_case, save_case)
 from .config import get_cors_origins, get_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -30,7 +31,7 @@ CORS_ORIGINS = get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     allow_credentials=False,
 )
@@ -44,7 +45,7 @@ generate_call = gen_adapter.call  # async (settings, instructions, content) -> (
 
 @app.get("/patients")
 def get_patients() -> list[dict]:
-    """[{patient_id, public_card}] only. Hidden clinical data never leaves the backend."""
+    """[{patient_id, public_card, deletable}] only. Hidden clinical data never leaves the backend."""
     return list_patients()
 
 
@@ -156,6 +157,21 @@ async def post_cases(request: Request) -> JSONResponse:
     log.info("save-case patient_id=%s status=201", saved.patient_id)
     return JSONResponse(status_code=201, content={"patient_id": saved.patient_id,
                                                    "public_card": saved.public_card.model_dump()})
+
+
+@app.delete("/cases/{patient_id}")
+def delete_saved_case(patient_id: str) -> Response:
+    """Teacher tool: delete a saved case for good. The built-in patients are refused."""
+    try:
+        delete_case(patient_id)
+    except InvalidPatientId:
+        return _http_error(400, "bad_request", "invalid patient_id")
+    except CaseProtected:
+        return _http_error(403, "protected_case", "this built-in patient cannot be deleted")
+    except CaseNotFound:
+        return _http_error(404, "not_found", "unknown patient_id")
+    log.info("delete-case patient_id=%s status=204", patient_id)
+    return Response(status_code=204)
 
 
 async def _reject(ws: WebSocket, code: str, message: str) -> None:

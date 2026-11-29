@@ -147,7 +147,8 @@ def test_patients_endpoint_is_public_only():
     data = res.json()
     assert set(CASE_IDS) <= {p["patient_id"] for p in data}
     for p in data:
-        assert set(p) == {"patient_id", "public_card"}
+        assert set(p) == {"patient_id", "public_card", "deletable"}
+        assert p["deletable"] is (p["patient_id"] not in ("case_01", "case_02"))
         assert set(p["public_card"]) == {
             "display_name", "age", "sex", "setting", "presenting_complaint", "difficulty", "estimated_minutes",
         }

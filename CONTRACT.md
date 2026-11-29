@@ -10,7 +10,7 @@ One exception: the `epilogue` message (see WebSocket), sent only once the consul
 Source of this shape: `public_card` in `schema/patient_case.schema.json`.
 
 ## REST (implemented)
-- GET /patients -> [{"patient_id": str, "public_card": {...}}], sorted by patient_id, public data only
+- GET /patients -> [{"patient_id": str, "public_card": {...}, "deletable": bool}], sorted by patient_id, public data only. `deletable` is false for the built-in patients (case_01, case_02)
 
 ## WebSocket  /ws/session?patient_id=<id>&mode=voice|text
 Audio format: PCM16, 24 kHz, mono, base64 inside JSON.
@@ -88,6 +88,13 @@ Further backend-only, optional additions to `osce_behavior` (never in the patien
 - `avoid_terms`: [str], medical words this patient must never say about their own symptoms (checked by the case lint and by scripts/behavior_check.py).
 - `rubric_extra`: [{id, section, label, critical, hint?}], up to 12 disease-specific feedback items.
 A generated draft always has both; a saved case does not need them.
+
+## DELETE /cases/{patient_id}  (implemented, teacher tool; additive)
+Deletes a saved case for good. No body. No login: it is as open as the other routes (the teacher view in the frontend is not access control).
+- 204 deleted (no body). The case is gone from GET /patients at once; a consultation that is already running is not affected.
+- The id of a deleted case can be given to a later POST /cases.
+- 403 protected_case for the built-in patients: their voicemail, persona and avatar are tied to the id, so a new case with that id would inherit them.
+- 400 bad_request (not a case_NN id), 404 not_found. Errors use { "error": {"code": str, "message": str} }.
 
 ## Planned (shapes to be agreed before implementation)
 - Per-case rubric (the rubric is still one generic file); structured history extraction from the talk
