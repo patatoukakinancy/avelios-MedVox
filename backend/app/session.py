@@ -19,7 +19,7 @@ from .latency import LatencyTracker, append_jsonl
 from .ledger import build_ledger
 from .models import PatientCase
 from .mood import MAX_NOTES, Mood, MoodChange, is_real_barge
-from .personas import persona_for
+from .personas import case_persona
 from .prompt import (locked_facts, render_prompt, render_reply_instructions,
                      locked_first_answers, reveal_patterns)
 
@@ -112,7 +112,7 @@ class SessionRelay:
         self._prompts: dict[bool, str] = {False: render_prompt(case)}
         self._base_prompt = self._prompts[False]  # the accepted session prompt; DELIVERY follow-ups resend it
         self._tools_on = False  # whether the open upstream session has tools
-        self._tool_ctx = tools_mod.ToolContext(persona=persona_for(case.patient_id),
+        self._tool_ctx = tools_mod.ToolContext(persona=case_persona(case),
                                                max_appraise=settings.max_appraise_per_session,
                                                locked=locked_facts(case),
                                                patterns=reveal_patterns(case),
@@ -140,7 +140,7 @@ class SessionRelay:
         self._pending_reveals: set[str] = set()  # revealed by the tool, answer not yet spoken
         self._spoken_reveals: set[str] = set()   # their follow-up reply completed
         # ---- mood (app/mood.py): append-only system notes, voice output speed ----
-        self._mood = Mood(persona_for(case.patient_id))
+        self._mood = Mood(case_persona(case))
         self._mood_note_sent = self._mood.note()  # baseline: nothing to send until the mood changes
         self._mood_speed_sent = 1.0
         self._mood_seq = 0

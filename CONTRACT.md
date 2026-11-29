@@ -52,10 +52,10 @@ Request
 
 Response 200
 { "patient_id": str, "items": [{"item_id": str, "section": str, "label": str, "critical": bool, "turn": int|null}] }
-- All rubric items are returned. `turn` = 0-based index in the request `transcript` of the "user" line that covered the item, or null if it was missed.
+- All items (general and case-specific) are returned. `turn` = 0-based index in the request `transcript` of the "user" line that covered the item, or null if it was missed.
 - The backend accepts from the model only known item_ids and indexes of "user" lines; anything else becomes null.
 - section: presenting_complaint, associated_symptom, pertinent_negative, past_medical_history, medication, allergy, family_history, social_history, ideas_concerns_expectations
-- The rubric is one file, backend/rubric.json, with general history-taking items, the same for every patient. Labels describe what to ask and hold no patient information.
+- The rubric is backend/rubric.json (general history-taking items, the same for every patient) plus the patient's own `osce_behavior.rubric_extra` items, if the case has any (disease-specific, e.g. "Asked whether it is worse at night"). Labels describe what to ask and hold no patient information. The response shape is unchanged: the frontend just receives more items, so the count of items can differ per patient.
 - The model name comes from EVAL_MODEL; if it is unset the result is evaluation_failed.
 
 Errors: { "error": {"code": str, "message": str} }
@@ -64,5 +64,30 @@ Errors: { "error": {"code": str, "message": str} }
 
 The frontend derives the score, the missed items and the history (the student's question plus the patient lines that follow it, quoted verbatim) from this response.
 
+## POST /generate-case and POST /cases  (implemented, teacher tool; CHANGE: added in this update, additive)
+Needs GENERATE_MODEL on the backend. Used by the frontend's teacher screen ("Create a patient"). No login: they are as open as the other routes.
+
+POST /generate-case: drafts a new patient from a description. Writes nothing.
+Request { "vignette": str (20-4000 chars), "age"?: int, "sex"?: "female|male", "persona"?: "stoic_downplayer|anxious_talker|generic", "difficulty"?: "easy|medium|hard" }
+Response 200 { "case": {full case JSON, see schema/patient_case.schema.json}, "problems": [str], "notice": str }
+- `case.patient_id` is only a preview of the next free id. `problems` lists quality rules still broken (e.g. a locked fact without reveal_patterns); POST /cases refuses the case until it is empty.
+- A draft with problems gets one retry. If the retry fails or runs out of time and the first draft was schema-valid, the response is 200 with that first draft and its `problems`.
+- The case contains hidden clinical facts: this is for the teacher's review screen only, never for the student view.
+- A teacher may freely change disease, age, sex, setting, personality, voice and facts. Medical accuracy is the teacher's responsibility: the notice says the case is AI-generated and not medically reviewed.
+
+POST /cases: saves a reviewed (and possibly edited) case. Body = the case JSON; any patient_id/schema_version in it is ignored.
+Response 201 { "patient_id": "case_NN", "public_card": {...} }, next free id. The case is then listed by GET /patients and playable at once.
+`avoid_terms` is saved cleaned: lowercased, without duplicates or everyday words; an empty list is dropped. GET /patients leaves out a case file it cannot load.
+New patients have no drawn avatar; the frontend falls back to the generic one.
+
+Errors: { "error": {"code": str, "message": str} }; for invalid_case also "problems": [str]
+- 400 bad_request, 422 invalid_case (model output or saved case failed the schema or quality rules), 502 generation_failed (not configured, model error or timeout), 409 case_limit (all 100 ids used)
+
+Case schema addition (additive, optional): `osce_behavior.persona` = "stoic_downplayer|anxious_talker|generic". case_01 and case_02 keep their built-in personas when it is absent.
+Further backend-only, optional additions to `osce_behavior` (never in the patient prompt, never sent to the frontend):
+- `avoid_terms`: [str], medical words this patient must never say about their own symptoms (checked by the case lint and by scripts/behavior_check.py).
+- `rubric_extra`: [{id, section, label, critical, hint?}], up to 12 disease-specific feedback items.
+A generated draft always has both; a saved case does not need them.
+
 ## Planned (shapes to be agreed before implementation)
-- POST /generate-case   -> new patient JSON from a clinical vignette
+- Per-case rubric (the rubric is still one generic file); structured history extraction from the talk

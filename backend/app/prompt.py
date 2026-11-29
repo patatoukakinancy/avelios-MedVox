@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .cases import REPO_ROOT
 from .models import PatientCase
-from .personas import VOICE_ONLY, persona_for, persona_line, persona_voice_range
+from .personas import PERSONA_LINES, VOICE_ONLY, case_persona, persona_line, persona_voice_range
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +19,10 @@ REACTIONS_PATH = Path(__file__).resolve().parent / "reactions_block.md"
 REACTIONS_PLACEHOLDER = "{reactions}"
 _warned_no_reactions = False
 FACT_KEYS = ("id", "category", "patient_says", "disclosure", "first_answer", "reveal_when")
+
+
+# osce_behavior fields that never go into the patient prompt (grading / lint / persona selection).
+BACKEND_ONLY_BEHAVIOR = ("persona", "avoid_terms", "rubric_extra")
 
 
 def _compact(obj) -> str:
@@ -49,9 +53,10 @@ def load_reactions(path: Path = REACTIONS_PATH) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
-def render_reactions(patient_id: str) -> str:
-    """REACTIONS block + newline + the patient's persona line (none for the generic persona)."""
-    line = persona_line(patient_id)
+def render_reactions(patient_id: str, persona: str | None = None) -> str:
+    """REACTIONS block + newline + the patient's persona line (none for the generic persona).
+    persona (a case's own osce_behavior.persona, already resolved) wins over the id-based built-in table."""
+    line = PERSONA_LINES[persona] if persona in PERSONA_LINES else persona_line(patient_id)
     block = load_reactions()
     return f"{block}\n{line}" if line else block
 
@@ -112,7 +117,7 @@ def render_prompt(case: PatientCase, template: str | None = None, locked: bool =
     template = load_template() if template is None else template
     card = case.public_card
     bg = case.clinical_background
-    behavior = case.osce_behavior.model_dump(exclude={"voice"})
+    behavior = case.osce_behavior.model_dump(exclude={"voice", *BACKEND_ONLY_BEHAVIOR})
     shown = [f for f in bg.facts if not (locked and is_locked(f))]
     facts = [
         {k: v for k, v in f.model_dump().items() if k in FACT_KEYS and v is not None}
@@ -126,7 +131,7 @@ def render_prompt(case: PatientCase, template: str | None = None, locked: bool =
             facts_value += (f"\nLOCKED FACTS (you do not know these details yet): {_compact(hidden)}. "
                             f"{LOCKED_RULES}")
     tone = case.osce_behavior.voice.tone_instructions
-    voice_range = persona_voice_range(persona_for(case.patient_id))
+    voice_range = persona_voice_range(case_persona(case))
     if voice_range:
         tone = f"{tone} {voice_range}"
     replacements = [
@@ -141,7 +146,7 @@ def render_prompt(case: PatientCase, template: str | None = None, locked: bool =
         ("{facts}", facts_value),
     ]
     if REACTIONS_PLACEHOLDER in template:
-        replacements.append((REACTIONS_PLACEHOLDER, render_reactions(case.patient_id)))
+        replacements.append((REACTIONS_PLACEHOLDER, render_reactions(case.patient_id, case_persona(case))))
     else:
         global _warned_no_reactions
         if not _warned_no_reactions:

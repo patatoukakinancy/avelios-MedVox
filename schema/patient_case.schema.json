@@ -151,7 +151,27 @@
         },
         "question_for_doctor": { "$ref": "#/$defs/text" },
         "reaction_to_plan": { "$ref": "#/$defs/text" },
-        "unknown_question_response": { "$ref": "#/$defs/text" }
+        "unknown_question_response": { "$ref": "#/$defs/text" },
+        "persona": { "enum": ["stoic_downplayer", "anxious_talker", "generic"] },
+        "avoid_terms": {
+          "type": "array", "minItems": 1, "maxItems": 40, "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "rubric_extra": {
+          "type": "array", "minItems": 1, "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "section", "label", "critical"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+              "section": { "enum": ["presenting_complaint", "associated_symptom", "pertinent_negative", "past_medical_history", "medication", "allergy", "family_history", "social_history", "ideas_concerns_expectations"] },
+              "label": { "$ref": "#/$defs/text" },
+              "critical": { "type": "boolean" },
+              "hint": { "type": "string" }
+            }
+          }
+        }
       }
     }
   }

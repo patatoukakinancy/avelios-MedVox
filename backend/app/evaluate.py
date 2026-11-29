@@ -82,6 +82,22 @@ def get_rubric() -> tuple[RubricItem, ...]:
     return load_rubric()
 
 
+def rubric_for_case(case, core: tuple[RubricItem, ...] | None = None) -> tuple[RubricItem, ...]:
+    """The general rubric.json items + this case's own osce_behavior.rubric_extra (disease-specific items).
+
+    An extra whose id collides with a general item is skipped. Extras hold no patient facts (labels and hints
+    describe the question to ask), so the grading model still never sees the case's facts."""
+    core = get_rubric() if core is None else core
+    taken = {i.item_id for i in core}
+    extra = []
+    for e in case.osce_behavior.rubric_extra or []:
+        if e.id in taken:
+            continue
+        taken.add(e.id)
+        extra.append(RubricItem(item_id=e.id, section=e.section, label=e.label, critical=e.critical, hint=e.hint))
+    return core + tuple(extra)
+
+
 # ---------- model input ----------
 
 INSTRUCTIONS = """You grade a medical student's history-taking. You get a checklist and a numbered transcript of a \

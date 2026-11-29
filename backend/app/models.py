@@ -100,6 +100,21 @@ class EmotionalCue(_Strict):
         return self
 
 
+CHECKLIST_SECTIONS = (
+    "presenting_complaint", "associated_symptom", "pertinent_negative", "past_medical_history", "medication",
+    "allergy", "family_history", "social_history", "ideas_concerns_expectations",
+)
+
+
+class ChecklistItem(_Strict):
+    """A case-specific feedback item, added to the general rubric.json items for this patient only (backend-only)."""
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")
+    section: Literal[CHECKLIST_SECTIONS]
+    label: str = Text  # shown to the student: what to ask (no patient information)
+    critical: bool
+    hint: str = ""  # for the grading model only; describes the question, never the answer
+
+
 class OsceBehavior(_Strict):
     personality: str = Text
     speaking_style: str = Text
@@ -111,6 +126,27 @@ class OsceBehavior(_Strict):
     question_for_doctor: str = Text
     reaction_to_plan: str = Text
     unknown_question_response: str = Text
+    # Speech/mood style (app/personas.py). Optional: when absent, case_01/case_02 keep their built-in persona, others "generic".
+    persona: Optional[Literal["stoic_downplayer", "anxious_talker", "generic"]] = None
+    # Backend-only, never in the patient prompt or sent to the frontend.
+    # avoid_terms: medical words this patient must never say about their own symptoms (checked by lint and behavior_check).
+    avoid_terms: Optional[list[str]] = Field(default=None, min_length=1, max_length=40)
+    # rubric_extra: feedback items specific to this disease, added to the general rubric for POST /evaluate.
+    rubric_extra: Optional[list[ChecklistItem]] = Field(default=None, min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def _check_backend_only(self) -> "OsceBehavior":
+        if self.avoid_terms is not None:
+            cleaned = [t.strip().lower() for t in self.avoid_terms]
+            if any(not t for t in cleaned):
+                raise ValueError("empty avoid_terms entry")
+            if len(set(cleaned)) != len(cleaned):
+                raise ValueError("avoid_terms must be unique")
+        if self.rubric_extra is not None:
+            ids = [i.id for i in self.rubric_extra]
+            if len(set(ids)) != len(ids):
+                raise ValueError("duplicate rubric_extra ids")
+        return self
 
 
 class PatientCase(_Strict):
