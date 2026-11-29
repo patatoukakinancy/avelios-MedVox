@@ -333,6 +333,127 @@ main.patient-list {
   margin-top: auto;
 }
 
+/* Teacher: the whole card opens the patient file. The button is the name; its ::after covers the card. */
+
+.card:has(.card-open):hover {
+  border-color: var(--brand);
+}
+
+button.card-open,
+button.card-open:hover:not(:disabled) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+button.card-open:focus-visible {
+  outline: 0;
+}
+
+button.card-open:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.card-more {
+  margin-top: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Teacher: the patient file */
+
+main.patient-file {
+  max-width: 860px;
+}
+
+.patient-file .editor-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+.file-try {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.file-try .mode-picker {
+  margin: 0;
+}
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-list dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.file-list dd {
+  margin: 0;
+}
+
+.file-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.file-facts li {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.file-truth {
+  margin: 0;
+  font-weight: 600;
+}
+
+.file-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.badge.disclosure {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  text-transform: none;
+}
+
+.file-tags .badge.locked {
+  margin-left: 0;
+}
+
 /* Teacher: delete a patient */
 
 .card {
@@ -345,6 +466,8 @@ main.patient-list {
 
 button.card-delete {
   position: absolute;
+  /* Above the area of .card-open, so that it deletes and does not open the file. */
+  z-index: 1;
   top: 8px;
   right: 8px;
   display: grid;

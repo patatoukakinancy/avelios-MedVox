@@ -106,6 +106,26 @@ export interface CaseData {
   }
 }
 
+// GET /cases/{patient_id}: the part of a saved case that the teacher's patient file shows.
+export interface PatientFileData {
+  patient_id: string
+  public_card: CaseData['public_card']
+  clinical_background: {
+    occupation: string
+    social_context: string
+    facts: Omit<CaseFact, 'reveal_patterns'>[]
+  }
+  osce_behavior: Pick<
+    CaseData['osce_behavior'],
+    | 'personality'
+    | 'speaking_style'
+    | 'emotional_state'
+    | 'opening_line'
+    | 'ideas_concerns_expectations'
+    | 'question_for_doctor'
+  >
+}
+
 // A fact is locked when only a specific question may unlock it (same rule as the backend).
 export const isLocked = (fact: Pick<CaseFact, 'disclosure' | 'category'>) =>
   fact.disclosure === 'specific_follow_up' || fact.category === 'pertinent_negative'

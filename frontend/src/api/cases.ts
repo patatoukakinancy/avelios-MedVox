@@ -1,6 +1,6 @@
 import type { PatientSummary, PublicCard } from '../protocol'
 import { transportKind } from '../session/selectTransport'
-import type { CaseData, GenerateRequest, GeneratedDraft } from '../teacher/caseTypes'
+import type { CaseData, GenerateRequest, GeneratedDraft, PatientFileData } from '../teacher/caseTypes'
 
 // The backend asks the model for a whole case (15 to 45 s, up to about 3 minutes if it has to retry).
 const GENERATE_TIMEOUT_MS = 200_000
@@ -181,4 +181,24 @@ export async function deleteCase(patientId: string): Promise<void> {
   // Already gone, for example deleted in another tab: that is what was asked for.
   if (error.code === 'not_found') return
   throw error
+}
+
+// ---------- GET /cases/{patient_id}: the teacher’s patient file ----------
+
+// It holds hidden clinical facts: only the teacher view may ask for it. It calls no model and costs nothing,
+// so ?transport=mock asks the real backend too. null: the backend has the file switched off.
+export async function getPatientFile(patientId: string, signal: AbortSignal): Promise<PatientFileData | null> {
+  const response = await fetch(`/cases/${encodeURIComponent(patientId)}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(SAVE_TIMEOUT_MS)]),
+  })
+  if (!response.ok) {
+    const error = await readError(response, 'GET /cases')
+    if (error.code === 'teacher_view_off') return null
+    throw error
+  }
+  const body: unknown = await response.json().catch(() => null)
+  if (!isObject(body) || !isObject(body.clinical_background) || !isObject(body.osce_behavior)) {
+    throw new Error('GET /cases returned an unexpected answer')
+  }
+  return body as unknown as PatientFileData
 }

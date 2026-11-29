@@ -11,12 +11,15 @@ interface Props {
   role: ViewRole
   mode: SessionMode
   onModeChange: (mode: SessionMode) => void
+  // Student: starts a consultation.
   onStart: (patient: PatientSummary) => void
+  // Teacher: opens the patient file.
+  onOpen: (patient: PatientSummary) => void
   onCreate: () => void
   onRecordings: () => void
 }
 
-export function PatientSelect({ role, mode, onModeChange, onStart, onCreate, onRecordings }: Props) {
+export function PatientSelect({ role, mode, onModeChange, onStart, onOpen, onCreate, onRecordings }: Props) {
   const teacher = role === 'teacher'
   // null while loading
   const [patients, setPatients] = useState<PatientSummary[] | null>(null)
@@ -65,7 +68,8 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate, onR
           </button>
         </div>
       </header>
-      <ModePicker mode={mode} onModeChange={onModeChange} />
+      {/* The teacher chooses the mode in the patient file, next to "Try this patient". */}
+      {!teacher && <ModePicker mode={mode} onModeChange={onModeChange} />}
       {failed && (
         <p role="alert">Could not load patients. Check that the backend is running, then reload the page.</p>
       )}
@@ -91,7 +95,21 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate, onR
               <div className="identity">
                 <PatientPortrait patientId={patient.patient_id} name={card.display_name} />
                 <div>
-                  <h2>{card.display_name}</h2>
+                  <h2>
+                    {teacher ? (
+                      // Stretched over the whole card by the stylesheet, so a click anywhere opens the file.
+                      <button
+                        type="button"
+                        className="card-open"
+                        aria-label={`${card.display_name}: view patient file`}
+                        onClick={() => onOpen(patient)}
+                      >
+                        {card.display_name}
+                      </button>
+                    ) : (
+                      card.display_name
+                    )}
+                  </h2>
                   <p className="muted">
                     {card.age}, {card.sex} · {card.setting}
                   </p>
@@ -102,9 +120,15 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate, onR
                 <span className={`badge ${card.difficulty}`}>{card.difficulty}</span>
                 <span className="muted">about {card.estimated_minutes} min</span>
               </div>
-              <button className="start" onClick={() => onStart(patient)}>
-                Start consultation
-              </button>
+              {teacher ? (
+                <span className="card-more" aria-hidden="true">
+                  View patient file →
+                </span>
+              ) : (
+                <button className="start" onClick={() => onStart(patient)}>
+                  Start consultation
+                </button>
+              )}
             </li>
           )
         })}

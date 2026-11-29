@@ -1,24 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { evaluate, EvaluationUnavailable } from '../api/evaluate'
 import type { EvaluationItem, TranscriptLine } from '../protocol'
+import { SECTION_TITLES } from '../sections'
 import type { TranscriptItem } from '../session/sessionReducer'
 
 // Limits from CONTRACT.md.
 const MIN_QUESTIONS = 3
 const MAX_LINES = 200
 const MAX_CHARS = 2000
-
-const SECTION_TITLES: Record<string, string> = {
-  presenting_complaint: 'Presenting complaint',
-  associated_symptom: 'Associated symptoms',
-  pertinent_negative: 'Relevant negatives',
-  past_medical_history: 'Past medical history',
-  medication: 'Medicines',
-  allergy: 'Allergies',
-  family_history: 'Family history',
-  social_history: 'Social history',
-  ideas_concerns_expectations: 'Ideas, concerns and expectations',
-}
 
 const toLines = (transcript: TranscriptItem[]): TranscriptLine[] =>
   transcript
