@@ -449,6 +449,7 @@ Snapshot taken during hackaTUM 2026. Line counts cover tracked files and include
 ### Tests
 - **Backend test modules:** 31
 - **Backend test functions:** 506 (parameterised tests run as more than one case)
+- **Offline test run:** 981 tests passing (`pytest`, no calls to the real model, so they do not measure live model or voice behaviour)
 
 ### GitHub
 - **Commits:** 112
