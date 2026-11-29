@@ -1,11 +1,11 @@
 import { useState } from 'react'
 
 // Which view is shown. There is no login: this changes the screen only and protects nothing.
-export type Role = 'student' | 'teacher'
+export type ViewRole = 'student' | 'teacher'
 
 const KEY = 'medvox.role'
 
-function storedRole(): Role {
+function storedRole(): ViewRole {
   try {
     return localStorage.getItem(KEY) === 'teacher' ? 'teacher' : 'student'
   } catch {
@@ -14,9 +14,9 @@ function storedRole(): Role {
 }
 
 export function useRole() {
-  const [role, setRole] = useState<Role>(storedRole)
+  const [role, setRole] = useState<ViewRole>(storedRole)
 
-  function changeRole(next: Role) {
+  function changeRole(next: ViewRole) {
     setRole(next)
     try {
       localStorage.setItem(KEY, next)

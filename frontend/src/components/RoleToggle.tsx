@@ -1,8 +1,8 @@
-import type { Role } from '../role'
+import type { ViewRole } from '../role'
 
 interface Props {
-  role: Role
-  onRoleChange: (role: Role) => void
+  role: ViewRole
+  onRoleChange: (role: ViewRole) => void
 }
 
 // A pill-shaped switch with the current role written inside it.

@@ -3,10 +3,10 @@ import { listPatients } from '../api/patients'
 import { ModePicker } from '../components/ModePicker'
 import { PatientPortrait } from '../components/PatientPortrait'
 import type { PatientSummary, SessionMode } from '../protocol'
-import type { Role } from '../role'
+import type { ViewRole } from '../role'
 
 interface Props {
-  role: Role
+  role: ViewRole
   mode: SessionMode
   onModeChange: (mode: SessionMode) => void
   onStart: (patient: PatientSummary) => void
