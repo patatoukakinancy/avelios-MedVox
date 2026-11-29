@@ -60,7 +60,6 @@ export function CaseEditor({ data, onChange }: Props) {
             min={1}
             onChange={(v) => set(['public_card', 'estimated_minutes'], v)}
           />
-          <TextInput label="Setting" value={card.setting} onChange={(v) => set(['public_card', 'setting'], v)} />
         </div>
         <TextInput
           label="What the patient says is wrong"

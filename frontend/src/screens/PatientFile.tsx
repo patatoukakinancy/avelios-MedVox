@@ -136,7 +136,7 @@ export function PatientFile({ patient, mode, onModeChange, onBack, onTry }: Prop
             <div>
               <h1>{card.display_name}</h1>
               <p className="muted">
-                {card.age}, {card.sex} · {card.setting}
+                {card.age}, {card.sex}
               </p>
             </div>
           </div>

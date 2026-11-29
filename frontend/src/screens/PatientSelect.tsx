@@ -111,7 +111,7 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onOpen, onCre
                     )}
                   </h2>
                   <p className="muted">
-                    {card.age}, {card.sex} · {card.setting}
+                    {card.age}, {card.sex}
                   </p>
                 </div>
               </div>
