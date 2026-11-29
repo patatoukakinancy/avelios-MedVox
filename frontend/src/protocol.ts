@@ -50,6 +50,23 @@ export interface Epilogue {
   audio_mime: 'audio/mpeg' | 'audio/wav'
 }
 
+// How the patient feels, for the avatar only: it holds no clinical data.
+export const EMOTIONS = [
+  'neutral', 'shocked', 'defensive', 'hurt', 'worried', 'relieved', 'warm', 'embarrassed',
+] as const
+export type Emotion = (typeof EMOTIONS)[number]
+
+export interface PatientMood {
+  emotion: Emotion
+  // 0 only with "neutral".
+  intensity: number
+}
+
+export interface PatientState extends PatientMood {
+  type: 'patient_state'
+  trigger: 'appraise' | 'student' | 'barge_in' | 'decay'
+}
+
 export type ClientMessage =
   | { type: 'audio.append'; audio: string }
   | { type: 'text.send'; text: string }
@@ -71,6 +88,7 @@ export type ServerMessage =
     }
   | { type: 'error'; code: string; message: string }
   | Epilogue
+  | PatientState
   | {
       type: 'session.ended'
       reason: 'client' | 'timeout' | 'idle' | 'budget' | 'error'

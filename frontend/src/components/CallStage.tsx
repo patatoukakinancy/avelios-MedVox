@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { avatarProfile } from '../avatar/profiles'
 import { createTurnTracker } from '../avatar/turns'
-import type { PublicCard } from '../protocol'
+import type { PatientMood, PublicCard } from '../protocol'
 import type { TranscriptItem } from '../session/sessionReducer'
 import type { useVoice } from '../session/useVoice'
 import type { RecordingKind } from '../video/useCallRecorder'
@@ -23,6 +23,8 @@ interface Props {
   patientId: string
   // For the avatar's body language. It is not shown during the call.
   transcript: TranscriptItem[]
+  // For the avatar's face. It is not shown in words.
+  mood: PatientMood | null
   live: boolean
   sex: PublicCard['sex']
   hint: string | null
@@ -39,7 +41,7 @@ interface Props {
 
 // The voice consultation as a video call: the patient fills the picture, and who is talking
 // shows instead of what is being said. The text status for screen readers is in CallNotes.
-export function CallStage({ voice, patientId, transcript, live, sex, hint, cameraStream, recording, frameRef, micRef, children }: Props) {
+export function CallStage({ voice, patientId, transcript, mood, live, sex, hint, cameraStream, recording, frameRef, micRef, children }: Props) {
   const { getLevels, patientSpeaking } = voice
   const profile = avatarProfile(patientId)
   const [avatarStatus, setAvatarStatus] = useState<AvatarStatus>(profile ? 'loading' : 'failed')
@@ -77,7 +79,13 @@ export function CallStage({ voice, patientId, transcript, live, sex, hint, camer
     <section className="call-stage" aria-label="Voice consultation">
       <div className={animated ? 'call-frame with-avatar' : 'call-frame'} ref={frameRef}>
         {animated ? (
-          <PatientStage voice={voice} profile={profile} transcript={transcript} onStatus={setAvatarStatus} />
+          <PatientStage
+            voice={voice}
+            profile={profile}
+            transcript={transcript}
+            mood={mood}
+            onStatus={setAvatarStatus}
+          />
         ) : (
           <div className="patient-still">
             <PatientAvatar sex={sex} />

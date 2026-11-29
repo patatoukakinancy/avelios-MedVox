@@ -1,5 +1,6 @@
 // What the patient's body does at each moment of the conversation. Blinking, breathing and
 // idle movement come from the avatar itself.
+import type { PatientMood } from '../protocol'
 import type { TranscriptItem } from '../session/sessionReducer'
 import { cuesFor, type Cue } from './cues'
 import type { AvatarProfile } from './profiles'
@@ -26,10 +27,17 @@ export function createBehaviour(profile: Pick<AvatarProfile, 'nodEveryMs'>) {
   let seenInterruptions: number | null = null
   let questionId: string | null = null
   let newQuestion = false
+  let mood: PatientMood | null = null
+  // The body that already has the mood: a reloaded drawing is told again.
+  let told: { body: PatientBody; mood: PatientMood } | null = null
   // The reply being spoken: its cues, how long it has been heard, and how many are done.
   let reply: { id: string; cues: Cue[]; heardMs: number; done: number; dropped: boolean } | null = null
 
   return {
+    feel(next: PatientMood) {
+      mood = next
+    },
+
     hear(transcript: TranscriptItem[]) {
       const patient = transcript.findLast((item) => item.role === 'patient')
       if (patient) {
@@ -50,6 +58,11 @@ export function createBehaviour(profile: Pick<AvatarProfile, 'nodEveryMs'>) {
       // Real time between frames, so that a slow computer does not fall behind the voice.
       const elapsedMs = lastFrameAt === null ? 0 : now - lastFrameAt
       lastFrameAt = now
+
+      if (mood && (told?.body !== body || told.mood !== mood)) {
+        body.setMood(mood)
+        told = { body, mood }
+      }
 
       // Told directly: the student's voice may be too quiet, or between two words, for the
       // microphone level below to show it.

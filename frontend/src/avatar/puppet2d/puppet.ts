@@ -77,6 +77,7 @@ export function createPuppet(hands: { chest: boolean; jaw: boolean }, temperamen
   let speaking = false
 
   const body: PatientBody = {
+    setMood() {},
     setSpeaking(value) {
       speaking = value
     },
