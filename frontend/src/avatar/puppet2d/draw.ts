@@ -1,7 +1,7 @@
 // Draws one frame of a 2D patient from a few drawings of the same pose.
 // All coordinates are pixels of the source drawing, which is 896 x 1200. Where the face is
 // in a particular drawing comes from faces.ts.
-import type { Face } from './faces'
+import type { Eyeball, Face } from './faces'
 
 export const SOURCE = { width: 896, height: 1200 }
 
@@ -13,11 +13,27 @@ export interface Pose {
   // Inner ends of the eyebrows raised (worry), and both eyebrows raised.
   browInner: number
   browRaise: number
+  // Brows pulled down, most at the inner ends (anger).
+  browLower: number
+  // Brows drawn together: the creases between them.
+  knit: number
   smile: number
+  // The corners of the mouth turned down, and the lips pressed together.
+  frown: number
+  lipPress: number
+  // Eyes opened wide, and the lower lids raised.
+  eyeWide: number
+  squint: number
+  // Where the eyes look, -1 to 1: positive is to the right of the picture, and down.
+  gazeX: number
+  gazeY: number
   // Head movement in pixels: sideways, down, and a lean to the side.
   dx: number
   dy: number
   tilt: number
+  // The shoulders in pixels, positive when raised, and a lean forward, 0 to 1.
+  shoulders: number
+  lean: number
   hand: { name: 'chest' | 'jaw'; alpha: number } | null
 }
 
@@ -63,7 +79,8 @@ function warp(
   rows: number[],
   moved: (x: number) => number[],
 ) {
-  for (let x = left; x < right; x += 2) warpColumn(target, source, x, 2, rows, moved(x + 1))
+  // One pixel wide: where the move changes fast, wider columns show as steps.
+  for (let x = left; x < right; x += 1) warpColumn(target, source, x, 1, rows, moved(x + 0.5))
 }
 
 function lipHeight(line: Face['mouth']['lipLine'], x: number) {
@@ -74,11 +91,32 @@ function lipHeight(line: Face['mouth']['lipLine'], x: number) {
   return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0)
 }
 
-function colourAt(image: HTMLImageElement, x: number, y: number) {
+function colourAt(image: HTMLImageElement, x: number, y: number, width = 6, height = 3) {
   const { context } = createCanvas(1, 1)
-  context.drawImage(image, x, y, 6, 3, 0, 0, 1, 1)
+  context.drawImage(image, x, y, width, height, 0, 0, 1, 1)
   const [r, g, b] = context.getImageData(0, 0, 1, 1).data
   return `rgb(${r} ${g} ${b})`
+}
+
+// The outline of what shows between the lids.
+function eyeOutline(c: Context, { upper, lower }: Eyeball) {
+  c.beginPath()
+  c.moveTo(...upper[0])
+  for (const point of upper) c.lineTo(...point)
+  for (const point of lower.toReversed()) c.lineTo(...point)
+  c.closePath()
+}
+
+// The iris as the drawing shows it, with the lids cutting off its top and bottom.
+function cutIris(image: HTMLImageElement, ball: Eyeball) {
+  const { canvas, context } = createCanvas(SOURCE.width, SOURCE.height)
+  eyeOutline(context, ball)
+  context.clip()
+  context.beginPath()
+  context.arc(ball.iris.x, ball.iris.y, ball.iris.r, 0, Math.PI * 2)
+  context.clip()
+  context.drawImage(image, 0, 0, SOURCE.width, SOURCE.height)
+  return canvas
 }
 
 // How wide the soft join between a hand drawing and the base is.
@@ -111,7 +149,7 @@ function cutHand(image: HTMLImageElement, [x, y, width, height]: [number, number
 }
 
 export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, shape: Face) {
-  const { view, mouth, smile: smileShape, eyes, brows, head, hands, colours } = shape
+  const { view, mouth, smile: smileShape, eyes, brows, furrow, head, hands, colours } = shape
   output.width = SOURCE.width
   output.height = view.height
   const out = output.getContext('2d')
@@ -120,6 +158,18 @@ export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, sh
   const face = createCanvas(SOURCE.width, SOURCE.height)
   const copy = createCanvas(SOURCE.width, SOURCE.height)
   const lidColour = colourAt(drawings.base, eyes.lidSkin.x, eyes.lidSkin.y)
+  const balls = eyes.balls.map((ball) => ({
+    ball,
+    iris: cutIris(drawings.base, ball),
+    white: colourAt(drawings.base, ball.white.x, ball.white.y, 2, 2),
+    rim: colourAt(drawings.base, ball.rim.x, ball.rim.y, 2, 2),
+  }))
+
+  function snapshot(left: number, top: number, right: number, bottom: number) {
+    const width = right - left
+    const height = bottom - top
+    copy.context.drawImage(face.canvas, left, top, width, height, left, top, width, height)
+  }
 
   // A warp must not read from the canvas it writes to. Only the part it reads is copied:
   // copying the whole drawing every time is slow.
@@ -233,16 +283,130 @@ export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, sh
     c.restore()
   }
 
-  function drawSmile({ smile }: Pose) {
-    if (smile < 0.05) return
+  // Pressed lips: both get thinner, and the line between them darker.
+  function drawPress({ lipPress, mouthOpen }: Pose) {
+    // Lips cannot be pressed while they are apart to speak.
+    const press = clamp(lipPress) * (1 - clamp(mouthOpen * 3))
+    if (press < 0.05) return
+    const left = Math.floor(mouth.middle - mouth.halfWidth)
+    const right = Math.ceil(mouth.middle + mouth.halfWidth)
+    const above = mouth.lips.top - 7
+    const below = mouth.lips.bottom + 7
+    snapshot(left, above, right, below)
+    for (let x = left; x < right; x += 2) {
+      const across = (x + 1 - mouth.middle) / mouth.halfWidth
+      const amount = 0.5 * press * Math.max(0, 1 - across * across) ** 0.5
+      const lip = lipHeight(mouth.lipLine, x + 1)
+      // Toward the corners the lips are thin: their edges close in on the line between them.
+      const full = Math.max(0, 1 - across * across)
+      const top = lip - (lip - mouth.lips.top) * full
+      const bottom = lip + (mouth.lips.bottom - lip) * full
+      warpColumn(
+        face.context, copy.canvas, x, 2,
+        [above, top, lip, bottom, below],
+        [above, top + (lip - top) * amount, lip, bottom - (bottom - lip) * amount, below],
+      )
+    }
+    const c = face.context
+    c.save()
+    c.globalAlpha = 0.7 * press
+    c.strokeStyle = colours.lipEdge
+    c.lineWidth = 2.4
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
+    c.beginPath()
+    c.moveTo(...mouth.lipLine[0])
+    for (const point of mouth.lipLine) c.lineTo(...point)
+    c.stroke()
+    c.restore()
+  }
+
+  // The corners of the mouth go up in a smile and down in a frown.
+  function drawMouthCorners({ smile, frown }: Pose) {
+    if (smile < 0.05 && frown < 0.05) return
     const corner = (x: number, at: number) => Math.exp(-(((x - at) / 11) ** 2))
     const [above, level, below] = smileShape.rows
     const [first, second] = smileShape.corners
-    warpFace(smileShape.left, smileShape.right, smileShape.rows, (x) => [
-      above,
-      level - 4 * smile * (corner(x, first) + corner(x, second)),
-      below,
-    ])
+    const centre = (first + second) / 2
+    const half = (second - first) / 2
+    warpFace(smileShape.left, smileShape.right, smileShape.rows, (x) => {
+      const lifted = 4 * smile * (corner(x, first) + corner(x, second))
+      // A frown bends the whole mouth: the ends go down and the middle up a little.
+      const across = Math.abs(x - centre) / half
+      const bend = across < 1 ? across * across : Math.exp(-((((across - 1) * half) / 12) ** 2))
+      const turned = frown * (10 * bend - 2.6 * Math.max(0, 1 - across * across))
+      return [above, level - lifted + turned, below]
+    })
+  }
+
+  // The irises move between the lids, which stay where they are.
+  function drawGaze({ gazeX, gazeY }: Pose) {
+    const [rangeX, rangeY] = eyes.gazeRange
+    const x = Math.max(-1, Math.min(1, gazeX)) * rangeX
+    const y = Math.max(-1, Math.min(1, gazeY)) * rangeY
+    if (Math.abs(x) + Math.abs(y) < 0.25) return
+    const c = face.context
+    const circle = (cx: number, cy: number, r: number, colour: string) => {
+      c.fillStyle = colour
+      c.beginPath()
+      c.arc(cx, cy, r, 0, Math.PI * 2)
+      c.fill()
+    }
+    for (const { ball, iris, white, rim } of balls) {
+      c.save()
+      eyeOutline(c, ball)
+      c.clip()
+      circle(ball.iris.x, ball.iris.y, ball.iris.r + 1.8, white)
+      // Under the drawn part: the top and bottom of the iris that the lids were hiding.
+      circle(ball.iris.x + x, ball.iris.y + y, ball.iris.r - 0.2, rim)
+      c.drawImage(iris, x, y)
+      c.restore()
+    }
+  }
+
+  // Wide eyes: the upper lid goes up. A squint: the skin under the eye comes up over it.
+  function drawLids({ eyeWide, squint }: Pose) {
+    if (eyeWide < 0.05 && squint < 0.05) return
+    const c = face.context
+    for (const { ball } of balls) {
+      const left = Math.floor(ball.upper[0][0])
+      const right = Math.ceil(ball.upper[ball.upper.length - 1][0])
+      const top = Math.min(...ball.upper.map(([, y]) => y))
+      const bottom = Math.max(...ball.lower.map(([, y]) => y))
+      // Most in the middle of the eye, nothing at its corners.
+      const profile = (x: number) => Math.sin(Math.PI * clamp((x - left) / (right - left))) ** 0.7
+      const areaTop = top - 6
+      const areaBottom = bottom + 9
+      snapshot(left, areaTop, right, areaBottom)
+      const wide = 0.18 * (bottom - top) * clamp(eyeWide)
+      const raised = 0.3 * (bottom - top) * clamp(squint)
+      for (let x = left; x < right; x += 1) {
+        const middle = x + 0.5
+        if (wide > 0.2) {
+          const lid = lipHeight(ball.upper, middle) - 1.5
+          warpColumn(c, copy.canvas, x, 1, [areaTop, lid, ball.iris.y], [areaTop, lid - wide * profile(middle), ball.iris.y])
+        }
+        if (raised > 0.2) {
+          const lid = lipHeight(ball.lower, middle) - 0.3
+          warpColumn(c, copy.canvas, x, 1, [lid, areaBottom], [lid - raised * profile(middle), areaBottom])
+        }
+      }
+      if (raised <= 0.2) continue
+      // The edge of the raised lid.
+      c.save()
+      c.globalAlpha = 0.55 * clamp(squint * 1.5)
+      c.strokeStyle = colours.lashes
+      c.lineWidth = 1.2
+      c.lineCap = 'round'
+      c.beginPath()
+      for (let x = left + 2; x <= right - 2; x += 2) {
+        const y = lipHeight(ball.lower, x) - 0.3 - raised * profile(x)
+        if (x === left + 2) c.moveTo(x, y)
+        else c.lineTo(x, y)
+      }
+      c.stroke()
+      c.restore()
+    }
   }
 
   // An eyelid in the skin's colour comes down over each eye, with the lashes at its edge.
@@ -271,24 +435,78 @@ export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, sh
     }
   }
 
-  function drawBrows({ browInner, browRaise }: Pose) {
-    if (browInner < 0.05 && browRaise < 0.05) return
+  function drawBrows({ browInner, browRaise, browLower }: Pose) {
+    if (browInner < 0.05 && browRaise < 0.05 && browLower < 0.05) return
     const [leftOuter, leftInner, leftEnd] = brows.leftBrow
     const [rightInner, rightEnd, rightOuter] = brows.rightBrow
+    // Most at the inner ends, nothing between the two brows' outer ends.
+    const innerAt = (x: number) =>
+      x < brows.middle
+        ? ramp(x, leftOuter, leftInner) * (1 - 0.6 * ramp(x, leftEnd, brows.middle))
+        : (1 - ramp(x, rightEnd, rightOuter)) * (0.4 + 0.6 * ramp(x, brows.middle, rightInner))
+    // How far up the brows go at x; negative is down.
     const lift = (x: number) => {
-      const across = plateau(x, ...brows.across)
-      // Most at the inner ends, nothing between the two brows' outer ends.
-      const inner =
-        x < brows.middle
-          ? ramp(x, leftOuter, leftInner) * (1 - 0.6 * ramp(x, leftEnd, brows.middle))
-          : (1 - ramp(x, rightEnd, rightOuter)) * (0.4 + 0.6 * ramp(x, brows.middle, rightInner))
-      return across * (6.5 * browInner * inner + 4.5 * browRaise)
+      const inner = innerAt(x)
+      // Inner ends up and outer ends a little down: the slant of sadness and worry.
+      const raised = browInner * (9.5 * inner - 3 * (1 - inner) ** 2) + 4.5 * browRaise
+      const lowered = browLower * (6 * inner ** 1.5 + 1)
+      return plateau(x, ...brows.across) * (raised - lowered)
     }
     const [areaTop, browTop, browBottom, areaBottom] = brows.rows
-    warpFace(brows.across[0], brows.across[3], brows.rows, (x) => {
-      const up = lift(x)
-      return [areaTop, browTop - up, browBottom - up, areaBottom]
-    })
+    const low = brows.lowerRows
+    const left = brows.across[0]
+    const right = brows.across[3]
+    snapshot(left, areaTop, right, Math.max(areaBottom, low[3]))
+    for (let x = left; x < right; x += 1) {
+      const up = lift(x + 0.5)
+      if (up >= 0) {
+        const moved = [areaTop, browTop - up, browBottom - up, areaBottom]
+        warpColumn(face.context, copy.canvas, x, 1, brows.rows, moved)
+      } else {
+        warpColumn(face.context, copy.canvas, x, 1, low, [low[0], low[1] - up, low[2] - up, low[3]])
+      }
+    }
+  }
+
+  // Two short creases between brows that are drawn together or pulled down.
+  function drawFurrow({ browLower, knit }: Pose) {
+    const drawn = Math.max(browLower, knit)
+    if (drawn < 0.15) return
+    const c = face.context
+    c.save()
+    c.globalAlpha = 0.8 * clamp((drawn - 0.15) / 0.7)
+    c.strokeStyle = furrow.colour
+    c.lineWidth = 2
+    c.lineCap = 'round'
+    for (const side of [-1, 1]) {
+      const x = brows.middle + side * furrow.offset
+      c.beginPath()
+      c.moveTo(x, furrow.top)
+      c.quadraticCurveTo(x - side * 3.5, (furrow.top + furrow.bottom) / 2, x - side * 1.5, furrow.bottom)
+      c.stroke()
+    }
+    c.restore()
+  }
+
+  // Lines across the forehead, as the inner ends of the brows pull upwards.
+  function drawForehead({ browInner, browLower }: Pose) {
+    // Brows that are pulled down smooth the forehead.
+    const strength = clamp((browInner - browLower * 0.4 - 0.25) / 0.6)
+    if (strength <= 0) return
+    const c = face.context
+    c.save()
+    c.strokeStyle = furrow.colour
+    c.lineCap = 'round'
+    for (const [i, { y, half }] of furrow.forehead.entries()) {
+      c.globalAlpha = (i === 0 ? 0.55 : 0.4) * strength
+      c.lineWidth = 1.8
+      c.beginPath()
+      c.moveTo(brows.middle - half, y + 2.5)
+      c.quadraticCurveTo(brows.middle - half * 0.45, y - 3, brows.middle, y)
+      c.quadraticCurveTo(brows.middle + half * 0.45, y - 3, brows.middle + half, y + 2.5)
+      c.stroke()
+    }
+    c.restore()
   }
 
   // The drawing's sides fade out, so that no edge shows against the wall behind it.
@@ -306,27 +524,45 @@ export function createRenderer(output: HTMLCanvasElement, drawings: Drawings, sh
     c.restore()
   }
 
-  // Moves the head over the still body, fading out through the neck.
-  function present({ dx, dy, tilt }: Pose) {
+  // Moves the head over the still body, fading out through the neck, and the shoulders under
+  // it. Leaning forward makes the whole patient a little larger, from the bottom of the picture.
+  function present({ dx, dy, tilt, shoulders, lean }: Pose) {
     const c = out as Context
+    const bottom = view.top + view.height
+    const scale = 1 + 0.03 * clamp(lean)
+    c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, output.width, output.height)
+    c.setTransform(scale, 0, 0, scale, (output.width * (1 - scale)) / 2, output.height * (1 - scale))
     c.drawImage(face.canvas, 0, view.top, SOURCE.width, view.height, 0, 0, SOURCE.width, view.height)
-    if (Math.abs(dx) + Math.abs(dy) + Math.abs(tilt) < 0.2) return
-    for (let y = view.top; y < head.still + 3; y += 3) {
-      const weight = 1 - ramp(y, head.moving, head.still)
-      const shiftX = (dx + (tilt * (head.tiltPivot - y)) / 250) * weight
-      const sourceY = y - dy * weight
-      c.drawImage(face.canvas, 0, sourceY, SOURCE.width, 3, shiftX, y - view.top, SOURCE.width, 3.6)
+    const headMoves = Math.abs(dx) + Math.abs(dy) + Math.abs(tilt) >= 0.2
+    const shouldersMove = Math.abs(shoulders) >= 0.2
+    if (headMoves || shouldersMove) {
+      const end = shouldersMove ? bottom : head.still + 3
+      for (let y = view.top; y < end; y += 3) {
+        const below = ramp(y, head.moving, head.still)
+        const weight = 1 - below
+        const shiftX = (dx + (tilt * (head.tiltPivot - y)) / 250) * weight
+        // The shoulders: most at their own height, nothing at the bottom of the picture.
+        const shoulderWeight = below * (1 - ramp(y, head.shoulders, bottom))
+        const sourceY = y - dy * weight + shoulders * shoulderWeight
+        c.drawImage(face.canvas, 0, sourceY, SOURCE.width, 3, shiftX, y - view.top, SOURCE.width, 3.6)
+      }
     }
+    c.setTransform(1, 0, 0, 1, 0, 0)
   }
 
   return (pose: Pose) => {
     face.context.drawImage(drawings.base, 0, 0, SOURCE.width, SOURCE.height)
     drawHand(pose)
+    drawPress(pose)
     drawMouth(pose)
-    drawSmile(pose)
+    drawMouthCorners(pose)
+    drawGaze(pose)
+    drawLids(pose)
     drawEyes(pose)
     drawBrows(pose)
+    drawFurrow(pose)
+    drawForehead(pose)
     present(pose)
     fadeSides(out as Context)
   }

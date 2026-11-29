@@ -12,6 +12,8 @@ export interface AvatarProfile {
   restingSmile: number
   // How much the head moves by itself: 1 is calm.
   liveliness: number
+  // How openly feelings show on the face and body (see moods.ts): 1 is fully.
+  expressiveness: number
   // Time between nods while listening.
   nodEveryMs: number
   // Drawings in public/avatars/, all of the same pose (see puppet2d/draw.ts).
@@ -29,6 +31,7 @@ const PROFILES: Record<string, AvatarProfile> = {
     face: ROBERT_FACE,
     restingSmile: 0,
     liveliness: 1,
+    expressiveness: 0.92,
     nodEveryMs: 6500,
     drawings: {
       base: '/avatars/robert_base.png',
@@ -41,6 +44,7 @@ const PROFILES: Record<string, AvatarProfile> = {
     face: MARGARET_FACE,
     restingSmile: 0.35,
     liveliness: 1.7,
+    expressiveness: 1.08,
     nodEveryMs: 4000,
     drawings: {
       base: '/avatars/margaret_base.png',
