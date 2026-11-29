@@ -1206,6 +1206,20 @@ input:disabled {
   gap: 8px;
 }
 
+button.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.back svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .create-link svg {
   stroke: currentcolor;
   stroke-width: 2.2;

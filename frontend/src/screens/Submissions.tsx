@@ -1,5 +1,6 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { listSubmissions, mediaUrl, mySubmissionIds, saveComment } from '../api/submissions'
+import { BackButton } from '../components/BackButton'
 import { formatClock, formatMegabytes } from '../format'
 import type { Submission } from '../protocol'
 import type { ViewRole } from '../role'
@@ -94,9 +95,7 @@ export function Submissions({ role, onBack }: Props) {
             : 'Recordings you sent from this browser, with your teacher’s comments.'}
         </p>
         <div className="intro-actions">
-          <button type="button" className="secondary" onClick={onBack}>
-            Back to patients
-          </button>
+          <BackButton onClick={onBack} />
         </div>
       </header>
       {failed && (

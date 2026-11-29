@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CaseApiError, generateCase, saveCase } from '../api/cases'
+import { BackButton } from '../components/BackButton'
 import { ModePicker } from '../components/ModePicker'
 import { PatientPortrait } from '../components/PatientPortrait'
 import type { PatientSummary, SessionMode } from '../protocol'
@@ -162,9 +163,7 @@ export function CreatePatient({ mode, onModeChange, onBack, onStart }: Props) {
         <p className="muted">
           Describe a patient, check what the AI wrote, then talk to the patient yourself as a student.
         </p>
-        <button type="button" className="secondary" onClick={onBack}>
-          Back to patients
-        </button>
+        <BackButton onClick={onBack} />
       </header>
 
       {stage === 'describe' && (
@@ -348,9 +347,7 @@ export function CreatePatient({ mode, onModeChange, onBack, onStart }: Props) {
             <button type="button" className="secondary" onClick={createAnother}>
               Create another patient
             </button>
-            <button type="button" className="secondary" onClick={onBack}>
-              Back to patients
-            </button>
+            <BackButton onClick={onBack} />
           </div>
         </section>
       )}
