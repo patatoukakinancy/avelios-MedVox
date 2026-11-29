@@ -1,16 +1,20 @@
 :root {
-  --text: #142a2e;
-  --muted: #5a6e72;
-  --bg: #f2f7f7;
+  --text: #1c2a16;
+  --muted: #566350;
+  --bg: #f4f8f1;
   --surface: #fff;
-  --border: #dbe7e7;
-  --accent: #0f766e;
-  --accent-hover: #0b5f59;
-  --accent-soft: #dcf1ee;
+  --border: #dde8d5;
+  /* The brand green is for lines and large shapes. Text and filled buttons use the darker
+     accent, which keeps white and green text readable. */
+  --brand: #689f38;
+  --accent: #47762a;
+  --accent-hover: #396021;
+  --accent-soft: #e9f3df;
+  --focus: rgb(71 118 42 / 40%);
   --danger: #b42318;
   --danger-soft: #fdeceb;
   --radius: 14px;
-  --shadow: 0 1px 2px rgb(20 42 46 / 6%), 0 6px 20px rgb(20 42 46 / 6%);
+  --shadow: 0 1px 2px rgb(28 42 22 / 6%), 0 6px 20px rgb(28 42 22 / 6%);
 
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
@@ -95,7 +99,7 @@ button.danger:hover:not(:disabled) {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid rgb(15 118 110 / 35%);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -339,7 +343,7 @@ input:focus-visible {
   padding: 16px 20px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 5px solid var(--accent);
+  border-left: 5px solid var(--brand);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
@@ -525,7 +529,7 @@ input:focus-visible {
   overflow: auto;
   margin: 16px 0;
   padding: 10px;
-  background: #10191b;
+  background: #131a10;
   border-radius: 24px;
   box-shadow: var(--shadow);
   color: #fff;
@@ -540,13 +544,13 @@ input:focus-visible {
   container-type: size;
   overflow: hidden;
   border-radius: 18px;
-  background: linear-gradient(#26383b, #182528);
+  background: linear-gradient(#2c3a24, #1b2516);
   /* The border of the speaker is drawn over the picture, so nothing moves. */
   transition: box-shadow 0.3s;
 }
 
 .call-frame.with-avatar {
-  background: linear-gradient(#e9f1f0, #cfdfdd);
+  background: linear-gradient(#eef3e9, #d8e3cf);
 }
 
 .call-frame::after {
@@ -559,7 +563,7 @@ input:focus-visible {
 }
 
 .call-frame[data-speaking='true']::after {
-  box-shadow: inset 0 0 0 calc(3px + var(--level, 0) * 3px) #14b8a6;
+  box-shadow: inset 0 0 0 calc(3px + var(--level, 0) * 3px) var(--brand);
 }
 
 /* The student's picture: always the lower left corner of the large one. At 24% of its width,
@@ -624,7 +628,7 @@ input:focus-visible {
 }
 
 .live::before {
-  background: #2dd4bf;
+  background: #9ccc65;
   animation: live-pulse 2s ease-in-out infinite;
 }
 
@@ -647,7 +651,7 @@ input:focus-visible {
 }
 
 .patient-avatar .hair {
-  fill: #134e4a;
+  fill: #2f4a1c;
 }
 
 .patient-avatar .skin {
@@ -655,12 +659,12 @@ input:focus-visible {
 }
 
 .patient-avatar .features {
-  fill: #134e4a;
+  fill: #2f4a1c;
 }
 
 .patient-avatar .features path {
   fill: none;
-  stroke: #134e4a;
+  stroke: #2f4a1c;
   stroke-width: 1.6;
   stroke-linecap: round;
 }
@@ -707,7 +711,7 @@ input:focus-visible {
 
 .call-hint {
   margin: 0;
-  color: #c9d7d9;
+  color: #d0dac9;
   text-align: center;
 }
 
@@ -780,7 +784,7 @@ input:focus-visible {
 .call-button[aria-pressed='true'] .call-circle,
 .call-button[aria-pressed='true']:hover:not(:disabled) .call-circle {
   background: #fff;
-  color: #10191b;
+  color: #131a10;
 }
 
 .call-button.end .call-circle {
@@ -793,7 +797,7 @@ input:focus-visible {
 
 /* Grows with the student's voice. */
 .call-button[data-speaking='true'] .call-circle {
-  box-shadow: 0 0 0 calc(3px + var(--level, 0) * 5px) #14b8a6;
+  box-shadow: 0 0 0 calc(3px + var(--level, 0) * 5px) var(--brand);
 }
 
 .call-controls button.call-button:focus-visible {
@@ -801,7 +805,7 @@ input:focus-visible {
 }
 
 .call-button:focus-visible .call-circle {
-  outline: 3px solid #5eead4;
+  outline: 3px solid #aed581;
   outline-offset: 3px;
 }
 
@@ -843,11 +847,11 @@ input:focus-visible {
   }
 
   .call-frame[data-speaking='true']::after {
-    box-shadow: inset 0 0 0 4px #14b8a6;
+    box-shadow: inset 0 0 0 4px var(--brand);
   }
 
   .call-button[data-speaking='true'] .call-circle {
-    box-shadow: 0 0 0 4px #14b8a6;
+    box-shadow: 0 0 0 4px var(--brand);
   }
 }
 
@@ -910,7 +914,7 @@ input:focus-visible {
 }
 
 .recordings a:focus-visible {
-  outline: 3px solid rgb(15 118 110 / 35%);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -1016,7 +1020,7 @@ textarea.json {
 .field select:focus-visible,
 .field textarea:focus-visible,
 textarea.json:focus-visible {
-  outline: 3px solid rgb(15 118 110 / 35%);
+  outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
 
