@@ -12,7 +12,7 @@ const INSET = {
   margin: Math.round(FRAME.width * 0.025),
 }
 
-const WALL = '#cfdfdd'
+const WALL = '#d8e3cf'
 
 function drawLabel(context: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, colour: string) {
   context.fillStyle = colour
@@ -25,12 +25,12 @@ function drawLabel(context: CanvasRenderingContext2D, text: string, x: number, y
 // source is the element that holds the call's large picture. It is read on every frame,
 // because the camera can be switched off and on during a recording.
 export function drawCallFrame(context: CanvasRenderingContext2D, source: HTMLElement | null) {
-  context.fillStyle = '#10191b'
+  context.fillStyle = '#131a10'
   context.fillRect(0, 0, FRAME.width, FRAME.height)
 
   const video = source?.querySelector<HTMLVideoElement>('.self-view video')
   if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
-    drawLabel(context, 'Camera off', FRAME.width / 2, FRAME.height / 2, 40, '#c9d7d9')
+    drawLabel(context, 'Camera off', FRAME.width / 2, FRAME.height / 2, 40, '#d0dac9')
     return
   }
 
@@ -67,7 +67,7 @@ export function drawCallFrame(context: CanvasRenderingContext2D, source: HTMLEle
       drawnHeight,
     )
   } else {
-    drawLabel(context, 'Virtual patient', x + INSET.width / 2, y + INSET.height / 2, 26, '#142a2e')
+    drawLabel(context, 'Virtual patient', x + INSET.width / 2, y + INSET.height / 2, 26, '#1c2a16')
   }
   context.restore()
 

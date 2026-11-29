@@ -19,5 +19,8 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Students' recordings and the teacher's comments
+backend/submissions/
+
 logs/
 .pytest_cache/

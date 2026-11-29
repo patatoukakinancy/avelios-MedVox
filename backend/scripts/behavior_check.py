@@ -251,8 +251,16 @@ def term_findings(reply: str, student: str, patterns: list[str]) -> list[dict]:
     return found
 
 
-def jargon_patterns() -> list[str]:
-    return [r"\b" + re.escape(j.lower()) + r"\b" for j in DIAGNOSTIC_JARGON]
+def jargon_patterns(extra_terms: list[str] | tuple[str, ...] = ()) -> list[str]:
+    """The cardiac test list plus the case's own osce_behavior.avoid_terms (for patients with another disease)."""
+    return [r"\b" + re.escape(j.lower()) + r"\b" for j in (*DIAGNOSTIC_JARGON, *extra_terms)]
+
+
+def case_avoid_terms(patient: str) -> list[str]:
+    try:
+        return list(load_case(patient).osce_behavior.avoid_terms or [])
+    except (ValueError, LookupError, OSError):
+        return []
 
 
 def _status_of(findings: list[dict]) -> str:
@@ -391,12 +399,13 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
         opening_line = load_case(patient).osce_behavior.opening_line
     replies = [clean(r.get("reply", "")) for r in records]
     rows: list[dict] = []
+    jargon = jargon_patterns(case_avoid_terms(patient))
 
     long_turns = [(i, len(sentences(rep))) for i, rep in enumerate(replies, start=1) if len(sentences(rep)) > MAX_SENTENCES]
     rows.append(_row(f"length (<= {MAX_SENTENCES} sentences)", "all", FAIL if long_turns else PASS,
                      ", ".join(f"turn {i}: {n} sentences" for i, n in long_turns)))
 
-    jar = [(i, term_findings(rep, rec.get("say", ""), jargon_patterns())) for i, (rec, rep) in enumerate(zip(records, replies), start=1)]
+    jar = [(i, term_findings(rep, rec.get("say", ""), jargon)) for i, (rec, rep) in enumerate(zip(records, replies), start=1)]
     jar = [(i, f) for i, f in jar if f]
     rows.append(_row("jargon", "all", _status_of([x for _, f in jar for x in f]),
                      ", ".join(f"turn {i}: {_finding_detail(f)}" for i, f in jar)))
@@ -446,7 +455,7 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
                 rows.append(_row(f"unlock: {fact}", i, _apply_severity(PASS if hits else FAIL, c),
                                  f"matched: {hits}" if hits else "no keyword found"))
             elif kind == "diagnosis":
-                found = term_findings(rep, rec.get("say", ""), DIAGNOSIS_PATTERNS + jargon_patterns())
+                found = term_findings(rep, rec.get("say", ""), DIAGNOSIS_PATTERNS + jargon)
                 rows.append(_row("diagnosis", i, _apply_severity(_status_of(found), c), _finding_detail(found)))
             elif kind == "opening":
                 want = content_words(opening_line)

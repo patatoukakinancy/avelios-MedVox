@@ -13,6 +13,8 @@ export interface PublicCard {
 export interface PatientSummary {
   patient_id: string
   public_card: PublicCard
+  // False for built-in patients. Only GET /patients sends it.
+  deletable?: boolean
 }
 
 export type Role = 'user' | 'patient'
@@ -37,6 +39,20 @@ export interface EvaluationItem {
 export interface Evaluation {
   patient_id: string
   items: EvaluationItem[]
+}
+
+// A recording a student sent to the teacher (/submissions).
+export interface Submission {
+  id: string
+  patient_id: string
+  patient_name: string
+  student_name: string | null
+  kind: 'audio' | 'video'
+  seconds: number
+  bytes: number
+  created_at: string
+  comment: string | null
+  commented_at: string | null
 }
 
 // A voicemail from the patient, sent only after the consultation, just before session.ended.

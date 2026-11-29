@@ -1,16 +1,20 @@
 :root {
-  --text: #142a2e;
-  --muted: #5a6e72;
-  --bg: #f2f7f7;
+  --text: #1c2a16;
+  --muted: #566350;
+  --bg: #f4f8f1;
   --surface: #fff;
-  --border: #dbe7e7;
-  --accent: #0f766e;
-  --accent-hover: #0b5f59;
-  --accent-soft: #dcf1ee;
+  --border: #dde8d5;
+  /* The brand green is for lines and large shapes. Text and filled buttons use the darker
+     accent, which keeps white and green text readable. */
+  --brand: #689f38;
+  --accent: #47762a;
+  --accent-hover: #396021;
+  --accent-soft: #e9f3df;
+  --focus: rgb(71 118 42 / 40%);
   --danger: #b42318;
   --danger-soft: #fdeceb;
   --radius: 14px;
-  --shadow: 0 1px 2px rgb(20 42 46 / 6%), 0 6px 20px rgb(20 42 46 / 6%);
+  --shadow: 0 1px 2px rgb(28 42 22 / 6%), 0 6px 20px rgb(28 42 22 / 6%);
 
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
@@ -95,7 +99,7 @@ button.danger:hover:not(:disabled) {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid rgb(15 118 110 / 35%);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -136,6 +140,70 @@ input:focus-visible {
   max-width: none;
 }
 
+/* Role switch, in the top right corner of the screen */
+
+.top-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px 0;
+}
+
+.top-bar + main {
+  padding-top: 12px;
+}
+
+button.role-toggle,
+button.role-toggle:hover:not(:disabled) {
+  position: relative;
+  width: 124px;
+  height: 40px;
+  padding: 0 12px 0 40px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+button.role-toggle:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+button.role-toggle[aria-checked='true'],
+button.role-toggle[aria-checked='true']:hover:not(:disabled) {
+  padding: 0 40px 0 12px;
+  background: var(--accent);
+  color: #fff;
+}
+
+button.role-toggle[aria-checked='true']:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.role-knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: left 0.2s;
+}
+
+.role-toggle[aria-checked='true'] .role-knob {
+  left: calc(100% - 34px);
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-knob {
+    transition: none;
+  }
+}
+
 /* Patient selection */
 
 .intro {
@@ -149,6 +217,36 @@ input:focus-visible {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+main.patient-list {
+  max-width: 860px;
+}
+
+/* The title on the left and the actions level with it on the right. In a narrow window the actions
+   drop below the title. */
+.intro.split {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px 16px;
+}
+
+.intro.split .brand {
+  width: 100%;
+  /* The brand stays close to the title, whatever the gap between wrapped rows is. */
+  margin-bottom: -6px;
+}
+
+.intro.split .intro-actions {
+  margin-top: 0;
+}
+
+/* A header with no title: the actions are level with the brand itself. */
+.intro.split.brand-row .brand {
+  width: auto;
+  margin: 0;
 }
 
 .mode-picker {
@@ -237,8 +335,229 @@ input:focus-visible {
   text-transform: none;
 }
 
-.card button {
+.card .start {
   margin-top: auto;
+}
+
+/* Teacher: the whole card opens the patient file. The button is the name; its ::after covers the card. */
+
+.card:has(.card-open):hover {
+  border-color: var(--brand);
+}
+
+button.card-open,
+button.card-open:hover:not(:disabled) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+button.card-open:focus-visible {
+  outline: 0;
+}
+
+button.card-open:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.card-more {
+  margin-top: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Teacher: the patient file */
+
+main.patient-file {
+  max-width: 860px;
+}
+
+.patient-file .editor-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+/* The name on the left; the complaint, difficulty and length level with it at the right edge. */
+.file-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.file-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  /* A long complaint takes a second line and stays beside the name. */
+  max-width: 360px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* In a narrow window it drops below the name and lines up with it. */
+@media (max-width: 600px) {
+  .file-summary {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+.file-try {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.file-try .mode-picker {
+  margin: 0;
+}
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-list dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.file-list dd {
+  margin: 0;
+}
+
+.file-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.file-facts li {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.file-truth {
+  margin: 0;
+  font-weight: 600;
+}
+
+.file-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.badge.disclosure {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  text-transform: none;
+}
+
+.file-tags .badge.locked {
+  margin-left: 0;
+}
+
+/* Teacher: delete a patient */
+
+.card {
+  position: relative;
+}
+
+.card:has(.card-delete) .identity {
+  padding-right: 36px;
+}
+
+button.card-delete {
+  position: absolute;
+  /* Above the area of .card-open, so that it deletes and does not open the file. */
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.card-delete:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.card-delete svg {
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+dialog.confirm {
+  width: min(420px, calc(100% - 32px));
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 25%);
+  overflow-wrap: anywhere;
+}
+
+dialog.confirm::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog.confirm p {
+  margin: 10px 0 18px;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+button.danger-solid {
+  background: var(--danger);
+  color: #fff;
+}
+
+button.danger-solid:hover:not(:disabled) {
+  background: #912018;
 }
 
 /* Consultation */
@@ -339,7 +658,7 @@ input:focus-visible {
   padding: 16px 20px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 5px solid var(--accent);
+  border-left: 5px solid var(--brand);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
@@ -525,7 +844,7 @@ input:focus-visible {
   overflow: auto;
   margin: 16px 0;
   padding: 10px;
-  background: #10191b;
+  background: #131a10;
   border-radius: 24px;
   box-shadow: var(--shadow);
   color: #fff;
@@ -540,13 +859,13 @@ input:focus-visible {
   container-type: size;
   overflow: hidden;
   border-radius: 18px;
-  background: linear-gradient(#26383b, #182528);
+  background: linear-gradient(#2c3a24, #1b2516);
   /* The border of the speaker is drawn over the picture, so nothing moves. */
   transition: box-shadow 0.3s;
 }
 
 .call-frame.with-avatar {
-  background: linear-gradient(#e9f1f0, #cfdfdd);
+  background: linear-gradient(#eef3e9, #d8e3cf);
 }
 
 .call-frame::after {
@@ -559,7 +878,7 @@ input:focus-visible {
 }
 
 .call-frame[data-speaking='true']::after {
-  box-shadow: inset 0 0 0 calc(3px + var(--level, 0) * 3px) #14b8a6;
+  box-shadow: inset 0 0 0 calc(3px + var(--level, 0) * 3px) var(--brand);
 }
 
 /* The student's picture: always the lower left corner of the large one. At 24% of its width,
@@ -624,7 +943,7 @@ input:focus-visible {
 }
 
 .live::before {
-  background: #2dd4bf;
+  background: #9ccc65;
   animation: live-pulse 2s ease-in-out infinite;
 }
 
@@ -647,7 +966,7 @@ input:focus-visible {
 }
 
 .patient-avatar .hair {
-  fill: #134e4a;
+  fill: #2f4a1c;
 }
 
 .patient-avatar .skin {
@@ -655,12 +974,12 @@ input:focus-visible {
 }
 
 .patient-avatar .features {
-  fill: #134e4a;
+  fill: #2f4a1c;
 }
 
 .patient-avatar .features path {
   fill: none;
-  stroke: #134e4a;
+  stroke: #2f4a1c;
   stroke-width: 1.6;
   stroke-linecap: round;
 }
@@ -707,7 +1026,7 @@ input:focus-visible {
 
 .call-hint {
   margin: 0;
-  color: #c9d7d9;
+  color: #d0dac9;
   text-align: center;
 }
 
@@ -780,7 +1099,7 @@ input:focus-visible {
 .call-button[aria-pressed='true'] .call-circle,
 .call-button[aria-pressed='true']:hover:not(:disabled) .call-circle {
   background: #fff;
-  color: #10191b;
+  color: #131a10;
 }
 
 .call-button.end .call-circle {
@@ -793,7 +1112,7 @@ input:focus-visible {
 
 /* Grows with the student's voice. */
 .call-button[data-speaking='true'] .call-circle {
-  box-shadow: 0 0 0 calc(3px + var(--level, 0) * 5px) #14b8a6;
+  box-shadow: 0 0 0 calc(3px + var(--level, 0) * 5px) var(--brand);
 }
 
 .call-controls button.call-button:focus-visible {
@@ -801,7 +1120,7 @@ input:focus-visible {
 }
 
 .call-button:focus-visible .call-circle {
-  outline: 3px solid #5eead4;
+  outline: 3px solid #aed581;
   outline-offset: 3px;
 }
 
@@ -843,11 +1162,11 @@ input:focus-visible {
   }
 
   .call-frame[data-speaking='true']::after {
-    box-shadow: inset 0 0 0 4px #14b8a6;
+    box-shadow: inset 0 0 0 4px var(--brand);
   }
 
   .call-button[data-speaking='true'] .call-circle {
-    box-shadow: 0 0 0 4px #14b8a6;
+    box-shadow: 0 0 0 4px var(--brand);
   }
 }
 
@@ -905,12 +1224,104 @@ input:focus-visible {
   text-decoration: none;
 }
 
+.recordings li {
+  flex-wrap: wrap;
+}
+
+.recording-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recording-actions button {
+  min-height: 44px;
+}
+
+.sent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.send-form {
+  width: 100%;
+  align-items: center;
+}
+
+.send-form .muted,
+.send-form .send-error {
+  width: 100%;
+}
+
+.send-form input {
+  flex-basis: 180px;
+}
+
+.send-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+/* Recordings sent to the teacher */
+
+.submissions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.submission-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.badge.status {
+  text-transform: none;
+}
+
+.submissions video {
+  width: 100%;
+  max-height: 360px;
+  border-radius: 10px;
+  background: #131a10;
+}
+
+.submissions audio {
+  width: 100%;
+}
+
+.comment-form {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.comment-form .field {
+  width: 100%;
+}
+
+.teacher-comment {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--brand);
+  border-radius: 0 10px 10px 0;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+
 .recordings a:hover {
   background: var(--accent-hover);
 }
 
 .recordings a:focus-visible {
-  outline: 3px solid rgb(15 118 110 / 35%);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -935,4 +1346,272 @@ input {
 
 input:disabled {
   background: var(--bg);
+}
+
+/* Teacher: create a patient */
+
+.intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.create-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+button.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.back svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.create-link svg {
+  stroke: currentcolor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.create main,
+main.create {
+  max-width: 860px;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  margin-bottom: 18px;
+}
+
+.editor .editor-section {
+  margin-bottom: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.field input[type='text'],
+.field input[type='number'],
+.field select,
+.field textarea,
+textarea.json {
+  width: 100%;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.field textarea,
+textarea.json {
+  resize: vertical;
+}
+
+textarea.json {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible,
+textarea.json:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+
+.grid.three {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+.fact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+details.editor-item > summary {
+  cursor: pointer;
+  list-style-position: outside;
+}
+
+details.editor-item[open] > summary {
+  margin-bottom: 12px;
+}
+
+.badge.locked {
+  margin-left: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-transform: none;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.checks legend {
+  padding: 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.checks label,
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.checks input,
+.check-line input {
+  accent-color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actions.sticky {
+  position: sticky;
+  bottom: 0;
+  margin-top: 18px;
+  padding: 12px 0;
+  background: linear-gradient(to top, var(--bg) 70%, transparent);
+}
+
+.notice {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid #e6cf8f;
+  border-radius: 10px;
+  background: #fdf6e1;
+  color: #5f450a;
+  font-size: 0.92rem;
+}
+
+.alert {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.92rem;
+}
+
+.alert p {
+  margin: 0 0 4px;
+}
+
+.alert ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.generating {
+  align-items: flex-start;
+}
+
+.timer-line {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.saved .complaint {
+  font-size: 1.05rem;
+}
+
+.suggestions ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+button.suggestion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  font-weight: 400;
+}
+
+button.suggestion strong {
+  font-weight: 600;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent, type UIEvent } from 'react'
 import { Avatar } from '../components/Avatar'
+import { BackButton } from '../components/BackButton'
 import { CallControls } from '../components/CallControls'
 import { CallNotes } from '../components/CallNotes'
 import { CallStage } from '../components/CallStage'
@@ -129,11 +130,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
               {formatClock(elapsed)}
             </span>
           )}
-          {!ready && (
-            <button className="secondary" onClick={onExit}>
-              Back to patients
-            </button>
-          )}
+          {!ready && <BackButton onClick={onExit} />}
           {/* In a voice call, the red button in the call bar ends the consultation. */}
           {ready && !showCall && (
             <button className="danger" onClick={session.endSession}>
@@ -152,7 +149,8 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
             onRestart={onRestart}
           />
           {session.epilogue && <Voicemail epilogue={session.epilogue} name={card.display_name} />}
-          <RecordingList recordings={recorder.recordings} />
+          {/* Only now, so that an upload never runs during the consultation. */}
+          <RecordingList recordings={recorder.recordings} sendAbout={patient.patient_id} />
           <Debrief patientId={patient.patient_id} transcript={session.transcript} />
         </>
       )}
