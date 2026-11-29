@@ -31,8 +31,10 @@ MESSAGE_KEYS = {"type", "outcome", "text", "takeaway", "audio", "audio_mime"}  #
 
 # ---------- content ----------
 
-def test_every_case_has_epilogues():
-    assert sorted(PATIENTS) == list_patient_ids()
+def test_every_builtin_case_has_epilogues():
+    """Cases saved by a teacher have no voicemail."""
+    assert sorted(PATIENTS) == ["case_01", "case_02"]
+    assert set(PATIENTS) <= set(list_patient_ids())
 
 
 @pytest.mark.parametrize("pid", list(PATIENTS))

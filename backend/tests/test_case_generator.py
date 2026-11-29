@@ -144,6 +144,43 @@ def test_save_case_assigns_id_ignores_given_id_and_never_overwrites(tmp_path):
     assert load_case("case_00", tmp_path).public_card == first.public_card
 
 
+def test_save_that_fails_while_writing_leaves_no_file(monkeypatch, tmp_path):
+    real_open = Path.open
+
+    class DiskFull:
+        def __init__(self, f):
+            self.f = f
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.f.close()
+
+        def write(self, chunk):
+            self.f.write(chunk[:5])
+            raise OSError("no space left on device")
+
+    def failing_open(path, mode="r", *args, **kwargs):
+        f = real_open(path, mode, *args, **kwargs)
+        return DiskFull(f) if "x" in mode else f
+
+    monkeypatch.setattr(Path, "open", failing_open)
+    with pytest.raises(OSError):
+        save_case(base_case(), tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_list_patients_skips_a_broken_file_without_logging_its_content(tmp_path, caplog):
+    good = save_case(base_case(), tmp_path)
+    (tmp_path / "case_07.json").write_text('{"truth": "secret fact', encoding="utf-8")
+    (tmp_path / "case_08.json").write_text('{"truth": "secret fact"}', encoding="utf-8")
+    assert [p["patient_id"] for p in cases_mod.list_patients(tmp_path)] == [good.patient_id]
+    assert "case_07" in caplog.text and "case_08" in caplog.text
+    assert "secret fact" not in caplog.text
+    assert next_patient_id(tmp_path) != "case_07"
+
+
 # ---------- /generate-case ----------
 
 def test_generate_ok_returns_draft_and_writes_nothing(client, monkeypatch, tmp_path):
@@ -194,6 +231,42 @@ def test_generate_lint_problems_stay_in_the_draft(client, monkeypatch):
     assert any("not_a_voice" in p for p in res.json()["problems"])
 
 
+def lint_failing_case() -> dict:
+    """Schema-valid, but it breaks a quality rule, so generate() asks the model again."""
+    data = base_case()
+    data["osce_behavior"]["voice"]["voice_id"] = "not_a_voice"
+    return data
+
+
+def test_generate_failed_retry_keeps_the_first_valid_draft(client, monkeypatch):
+    fake = FakeCall(lint_failing_case(), gen_adapter.GenerationFailed("model http 500"))
+    res = post_generate(client, monkeypatch, fake)
+    assert res.status_code == 200 and len(fake.calls) == 2
+    assert any("not_a_voice" in p for p in res.json()["problems"])
+
+
+def test_generate_slow_retry_keeps_the_first_valid_draft(client, monkeypatch):
+    calls = []
+
+    async def slow_retry(settings, instructions, content):
+        calls.append(content)
+        if len(calls) > 1:
+            await asyncio.sleep(30)
+        return lint_failing_case(), {"input_tokens": 1, "output_tokens": 1}
+
+    quick = Settings(openai_api_key="sk-test-not-real", generate_model="m", generate_timeout_seconds=0.2)
+    res = post_generate(client, monkeypatch, slow_retry, settings=quick)
+    assert res.status_code == 200 and len(calls) == 2
+    assert any("not_a_voice" in p for p in res.json()["problems"])
+
+
+def test_generate_failed_retry_without_a_valid_draft_is_502(client, monkeypatch):
+    broken = base_case()
+    broken["public_card"]["sex"] = "robot"
+    res = post_generate(client, monkeypatch, FakeCall(broken, gen_adapter.GenerationFailed("model http 500")))
+    assert res.status_code == 502 and res.json()["error"]["code"] == "generation_failed"
+
+
 def test_generate_model_ids_are_overridden(client, monkeypatch):
     out = {**base_case(), "patient_id": "case_99", "schema_version": "9.9"}
     res = post_generate(client, monkeypatch, FakeCall(out))
@@ -227,6 +300,19 @@ def test_save_ok_then_served(client, monkeypatch, tmp_path):
     assert res.json()["public_card"]["display_name"]
     assert (tmp_path / "case_00.json").is_file()
     assert load_case("case_00", tmp_path).osce_behavior.voice.voice_id
+
+
+@pytest.mark.parametrize("terms, stored", [
+    (["asthma", "asthma"], ["asthma"]),
+    (["Asthma", " asthma ", "bronchospasm", "wheeze"], ["asthma", "bronchospasm"]),  # "wheeze": an everyday word
+    ([], None),
+])
+def test_save_stores_the_cleaned_avoid_terms(client, tmp_path, terms, stored):
+    data = base_case()
+    data["osce_behavior"]["avoid_terms"] = terms
+    res = client.post("/cases", json=data)
+    assert res.status_code == 201
+    assert load_case(res.json()["patient_id"], tmp_path).osce_behavior.avoid_terms == stored
 
 
 def test_save_rejects_invalid_and_lint_problems_and_writes_nothing(client, tmp_path):

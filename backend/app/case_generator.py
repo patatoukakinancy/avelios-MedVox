@@ -4,7 +4,10 @@ Pipeline: model -> JSON -> PatientCase (pydantic) -> lint rules (app/case_lint.p
 back. The server sets schema_version and patient_id; nothing is written here (cases.save_case does that, after
 the teacher has reviewed and edited the draft). Medical correctness is the teacher's responsibility.
 """
+import asyncio
 import json
+import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable, Literal, Optional
@@ -15,6 +18,8 @@ from .case_lint import VOICES, clean_avoid_terms, lint_case
 from .cases import CASES_DIR, next_patient_id
 from .config import Settings
 from .models import PatientCase
+
+log = logging.getLogger("medvox.generate")
 
 # async (settings, instructions, content) -> (parsed JSON object, usage)
 GenerateCall = Callable[[Settings, str, str], Awaitable[tuple[dict, dict]]]
@@ -177,7 +182,9 @@ def check(raw: dict, patient_id: str, require_extras: bool = True) -> tuple[Pati
 
 async def generate(req: GenerateRequest, settings: Settings, call: GenerateCall,
                    cases_dir: Path = CASES_DIR) -> Draft:
-    """Raises DraftInvalid when no schema-valid case came out after one retry; model failures propagate from `call`."""
+    """Raises DraftInvalid when no schema-valid case came out after one retry. A failure of `call` propagates, unless
+    it is the retry that fails and the first draft is schema-valid: then that draft is returned with its problems."""
+    started = time.monotonic()
     pid = next_patient_id(cases_dir)  # preview only; save_case assigns the final id
     instructions = build_instructions()
     content = build_content(req)
@@ -186,12 +193,20 @@ async def generate(req: GenerateRequest, settings: Settings, call: GenerateCall,
     if problems:
         retry = (content + "\n\nYour previous JSON had these problems. Return the corrected full JSON object.\n- "
                  + "\n- ".join(problems) + "\n\nPrevious JSON:\n" + json.dumps(raw, ensure_ascii=False))
-        raw2, usage2 = await call(settings, instructions, retry)
-        usage = {k: (usage.get(k) or 0) + (usage2.get(k) or 0) for k in ("input_tokens", "output_tokens")}
-        case2, problems2 = check(raw2, pid)
-        # keep the retry if it is valid, or if the first one was not valid at all
-        if case2 is not None or case is None:
-            case, problems = case2, problems2
+        # Time for two calls in all. The caller's own limit is a little longer, so this one ends first.
+        left = settings.generate_timeout_seconds * 2 - (time.monotonic() - started)
+        try:
+            raw2, usage2 = await asyncio.wait_for(call(settings, instructions, retry), timeout=max(0.0, left))
+        except Exception as exc:
+            if case is None:
+                raise
+            log.warning("generate-case retry failed (%s), keeping the first draft", type(exc).__name__)
+        else:
+            usage = {k: (usage.get(k) or 0) + (usage2.get(k) or 0) for k in ("input_tokens", "output_tokens")}
+            case2, problems2 = check(raw2, pid)
+            # keep the retry if it is valid, or if the first one was not valid at all
+            if case2 is not None or case is None:
+                case, problems = case2, problems2
     if case is None:
         raise DraftInvalid(problems)
     return Draft(case=case.model_dump(exclude_none=True), problems=problems, usage=usage)

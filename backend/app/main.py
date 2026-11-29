@@ -150,7 +150,7 @@ async def post_cases(request: Request) -> JSONResponse:
         return JSONResponse(status_code=422, content={"error": {"code": "invalid_case",
                             "message": "the case is not valid", "problems": problems}})
     try:
-        saved = save_case(candidate)
+        saved = save_case(case.model_dump(exclude_none=True))  # exactly what was checked (cleaned avoid_terms)
     except CaseLimitReached:
         return _http_error(409, "case_limit", "no free case id (max 100 cases)")
     log.info("save-case patient_id=%s status=201", saved.patient_id)

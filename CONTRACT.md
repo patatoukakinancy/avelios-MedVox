@@ -65,17 +65,19 @@ Errors: { "error": {"code": str, "message": str} }
 The frontend derives the score, the missed items and the history (the student's question plus the patient lines that follow it, quoted verbatim) from this response.
 
 ## POST /generate-case and POST /cases  (implemented, teacher tool; CHANGE: added in this update, additive)
-Needs GENERATE_MODEL on the backend. The frontend does not use them yet. No login: they are as open as the other routes.
+Needs GENERATE_MODEL on the backend. Used by the frontend's teacher screen ("Create a patient"). No login: they are as open as the other routes.
 
 POST /generate-case: drafts a new patient from a description. Writes nothing.
 Request { "vignette": str (20-4000 chars), "age"?: int, "sex"?: "female|male", "persona"?: "stoic_downplayer|anxious_talker|generic", "difficulty"?: "easy|medium|hard" }
 Response 200 { "case": {full case JSON, see schema/patient_case.schema.json}, "problems": [str], "notice": str }
 - `case.patient_id` is only a preview of the next free id. `problems` lists quality rules still broken (e.g. a locked fact without reveal_patterns); POST /cases refuses the case until it is empty.
+- A draft with problems gets one retry. If the retry fails or runs out of time and the first draft was schema-valid, the response is 200 with that first draft and its `problems`.
 - The case contains hidden clinical facts: this is for the teacher's review screen only, never for the student view.
 - A teacher may freely change disease, age, sex, setting, personality, voice and facts. Medical accuracy is the teacher's responsibility: the notice says the case is AI-generated and not medically reviewed.
 
 POST /cases: saves a reviewed (and possibly edited) case. Body = the case JSON; any patient_id/schema_version in it is ignored.
 Response 201 { "patient_id": "case_NN", "public_card": {...} }, next free id. The case is then listed by GET /patients and playable at once.
+`avoid_terms` is saved cleaned: lowercased, without duplicates or everyday words; an empty list is dropped. GET /patients leaves out a case file it cannot load.
 New patients have no drawn avatar; the frontend falls back to the generic one.
 
 Errors: { "error": {"code": str, "message": str} }; for invalid_case also "problems": [str]
