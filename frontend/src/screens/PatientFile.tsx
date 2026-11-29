@@ -7,11 +7,7 @@ import type { PatientSummary, SessionMode } from '../protocol'
 import { SECTION_TITLES } from '../sections'
 import { DISCLOSURES, FACT_CATEGORIES, isLocked, type PatientFileData } from '../teacher/caseTypes'
 
-type Result =
-  | { kind: 'loading' }
-  | { kind: 'done'; file: PatientFileData }
-  | { kind: 'off' }
-  | { kind: 'failed' }
+type Result = { kind: 'loading' } | { kind: 'done'; file: PatientFileData } | { kind: 'failed' }
 
 const disclosureLabel = (value: string) => DISCLOSURES.find((d) => d.value === value)?.label ?? value
 
@@ -115,7 +111,7 @@ export function PatientFile({ patient, mode, onModeChange, onBack, onTry }: Prop
   useEffect(() => {
     const controller = new AbortController()
     getPatientFile(patient.patient_id, controller.signal)
-      .then((file) => setResult(file ? { kind: 'done', file } : { kind: 'off' }))
+      .then((file) => setResult({ kind: 'done', file }))
       .catch((error) => {
         if (controller.signal.aborted) return
         console.warn('[patient file]', error)
@@ -155,12 +151,6 @@ export function PatientFile({ patient, mode, onModeChange, onBack, onTry }: Prop
       </section>
 
       {result.kind === 'loading' && <p className="muted">Loading the patient file…</p>}
-      {result.kind === 'off' && (
-        <div className="notice">
-          <strong>Clinical details are switched off on this server.</strong> To read them, start the backend with{' '}
-          <code>TEACHER_VIEW=1</code>. While it is on, anyone who can reach the server can read them too.
-        </div>
-      )}
       {result.kind === 'failed' && (
         <p role="alert" className="alert">
           Could not load the patient file. Check that the backend is running and up to date, then open this page again.

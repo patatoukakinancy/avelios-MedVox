@@ -59,6 +59,16 @@ const ERROR_TEXT: Record<string, string> = {
   budget_exhausted: 'The usage limit has been reached.',
 }
 
+// The same code before the consultation is ready: nothing was ever connected, usually because the
+// backend has no key or model set, or cannot reach the voice service. Its log says which.
+const NOT_STARTED =
+  'The patient could not be started: the server cannot reach the voice service. Check the backend’s settings and its log.'
+
+function errorText(state: SessionState, code: string, message: string) {
+  if (code === 'upstream_closed' && state.status === 'connecting') return NOT_STARTED
+  return Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : message
+}
+
 function upsert(
   items: TranscriptItem[],
   next: TranscriptItem,
@@ -123,11 +133,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return { ...state, transcript: upsert(state.transcript, { item_id, role, text }, mode) }
     }
     case 'error':
-      return {
-        ...state,
-        awaitingReply: false,
-        error: Object.hasOwn(ERROR_TEXT, action.code) ? ERROR_TEXT[action.code] : action.message,
-      }
+      return { ...state, awaitingReply: false, error: errorText(state, action.code, action.message) }
     // The server sends latency once the whole reply is done.
     case 'latency': {
       const ms = responseTime(action)

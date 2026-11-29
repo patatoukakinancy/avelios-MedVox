@@ -186,16 +186,12 @@ export async function deleteCase(patientId: string): Promise<void> {
 // ---------- GET /cases/{patient_id}: the teacher’s patient file ----------
 
 // It holds hidden clinical facts: only the teacher view may ask for it. It calls no model and costs nothing,
-// so ?transport=mock asks the real backend too. null: the backend has the file switched off.
-export async function getPatientFile(patientId: string, signal: AbortSignal): Promise<PatientFileData | null> {
+// so ?transport=mock asks the real backend too.
+export async function getPatientFile(patientId: string, signal: AbortSignal): Promise<PatientFileData> {
   const response = await fetch(`/cases/${encodeURIComponent(patientId)}`, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(SAVE_TIMEOUT_MS)]),
   })
-  if (!response.ok) {
-    const error = await readError(response, 'GET /cases')
-    if (error.code === 'teacher_view_off') return null
-    throw error
-  }
+  if (!response.ok) throw await readError(response, 'GET /cases')
   const body: unknown = await response.json().catch(() => null)
   if (!isObject(body) || !isObject(body.clinical_background) || !isObject(body.osce_behavior)) {
     throw new Error('GET /cases returned an unexpected answer')

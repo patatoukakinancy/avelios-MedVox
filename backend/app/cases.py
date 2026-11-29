@@ -79,7 +79,7 @@ FILE_BEHAVIOUR_FIELDS = {"personality", "speaking_style", "emotional_state", "op
 
 
 def teacher_file(case: PatientCase) -> dict:
-    """Holds hidden clinical facts. Only for GET /cases/{patient_id}, which is off unless TEACHER_VIEW is set."""
+    """Holds hidden clinical facts. Only for GET /cases/{patient_id}, the teacher view's patient file."""
     background = case.clinical_background
     return {
         "patient_id": case.patient_id,

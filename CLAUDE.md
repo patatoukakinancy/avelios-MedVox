@@ -12,8 +12,8 @@ Voice patient for medical students to practise history-taking in English. A work
 - NEVER read, print, log or commit any .env file or API key. The OpenAI key lives only in backend/.env and only the backend uses it.
 - The frontend receives ONLY a patient's public_card. Hidden clinical facts never leave the backend.
   Exceptions, both described in CONTRACT.md: the `epilogue` voicemail, sent only after the consultation has ended;
-  and the teacher tools (the POST /generate-case draft, and the GET /cases/{patient_id} patient file, which stays off
-  unless the backend runs with TEACHER_VIEW=1). The student view never shows or requests them.
+  and the teacher tools (the POST /generate-case draft, and the GET /cases/{patient_id} patient file). The student
+  view never shows or requests them. There is no login, so this is not access control (accepted for this project).
 - Stay in your own folder. Do not edit the other person's folder unless explicitly asked.
 - Scope is strict: no login, no database, no multi-specialty features. Do not add features that were not requested in the current prompt.
 - Small verifiable steps; run the verification command after each task and report the result.

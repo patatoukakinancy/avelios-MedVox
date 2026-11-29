@@ -165,9 +165,8 @@ async def post_cases(request: Request) -> JSONResponse:
 
 @app.get("/cases/{patient_id}")
 def get_case_file(patient_id: str) -> JSONResponse:
-    """Teacher tool: the patient file, hidden clinical facts included. Refused unless TEACHER_VIEW is set."""
-    if not settings_provider().teacher_view_enabled:  # first, so that no case is even read while it is off
-        return _http_error(403, "teacher_view_off", "the teacher's patient file is switched off on this server")
+    """Teacher tool: the patient file, hidden clinical facts included. There is no login: it is as open as the
+    other routes."""
     try:
         case = load_case(patient_id)
     except InvalidPatientId:
