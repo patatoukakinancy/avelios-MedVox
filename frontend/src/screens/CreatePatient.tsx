@@ -157,13 +157,17 @@ export function CreatePatient({ mode, onModeChange, onBack, onStart }: Props) {
 
   return (
     <main className="create">
-      <header className="intro">
+      <header className="intro split">
         <p className="brand">MedVox · Teacher</p>
-        <h1>Create a patient</h1>
-        <p className="muted">
-          Describe a patient, check what the AI wrote, then talk to the patient yourself as a student.
-        </p>
-        <BackButton onClick={onBack} />
+        <div>
+          <h1>Create a patient</h1>
+          <p className="muted">
+            Describe a patient, check what the AI wrote, then talk to the patient yourself as a student.
+          </p>
+        </div>
+        <div className="intro-actions">
+          <BackButton onClick={onBack} />
+        </div>
       </header>
 
       {stage === 'describe' && (
