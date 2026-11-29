@@ -1,7 +1,8 @@
 import { pcm16Base64ToFloat, rms, SAMPLE_RATE } from './pcm'
 
-// Head start for the first chunk of a reply, to absorb network jitter. Tune if there are gaps.
-const LEAD_SECONDS = 0.05
+// Head start whenever the queue is empty (the start of a reply, or after running out), to
+// absorb uneven chunk arrival. It delays the patient by as much. Tune if there are gaps.
+const LEAD_SECONDS = 0.2
 
 interface Segment {
   start: number
@@ -68,8 +69,12 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
       source.buffer = buffer
       source.connect(input)
 
-      const earliest = output.currentTime + (active.size === 0 ? LEAD_SECONDS : 0)
-      const start = Math.max(nextStart, earliest)
+      const now = output.currentTime
+      // Not active.size: onended can run after the next chunk has already arrived.
+      const queueIsDry = nextStart <= now
+      // Changed only between sounds: moving the delay during one is audible.
+      if (queueIsDry && delay) delay.delayTime.value = outputDelay
+      const start = queueIsDry ? now + LEAD_SECONDS : nextStart
       nextStart = start + buffer.duration
       segments.push({ start, duration: buffer.duration })
       active.add(source)
@@ -83,8 +88,9 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
     stop,
     // How much of the audio queued since the last stop() has actually been heard.
     playedMs() {
-      // outputLatency and outputDelay: rendered audio that has not reached the speakers yet.
-      const now = context ? context.currentTime - (context.outputLatency || 0) - outputDelay : 0
+      // outputLatency and the delay: rendered audio that has not reached the speakers yet.
+      const held = delay?.delayTime.value ?? 0
+      const now = context ? context.currentTime - (context.outputLatency || 0) - held : 0
       const seconds = segments.reduce(
         (sum, { start, duration }) => sum + Math.max(0, Math.min(duration, now - start)),
         0,
@@ -106,9 +112,9 @@ export function createAudioPlayer(onPlayingChange: (playing: boolean) => void) {
       const { output, input } = ensureContext()
       return { context: output, node: input }
     },
+    // Takes effect when the queue is next empty (see enqueue).
     setOutputDelay(seconds: number) {
       outputDelay = seconds
-      if (delay) delay.delayTime.value = seconds
     },
     // Loudness of what is playing right now.
     level() {
