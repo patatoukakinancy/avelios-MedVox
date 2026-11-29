@@ -43,6 +43,7 @@ class Settings:
     mood_enabled: bool = True
     mood_speed_enabled: bool = True
     debug_events: bool = False  # debug.hello / debug.reveal to the client (fact ids!): behavior_check only, never demo
+    epilogue_enabled: bool = True  # the voicemail after the consultation (needs the reveal tool)
     # POST /evaluate (Responses API). Empty eval_model -> evaluation_failed.
     eval_model: str = ""
     eval_timeout_seconds: float = 20  # frontend waits 30 s; clamped to [1, 25]
@@ -144,6 +145,7 @@ def get_settings() -> Settings:
         mood_enabled=_bool("MOOD_ENABLED", True),
         mood_speed_enabled=_bool("MOOD_SPEED", True),
         debug_events=_bool("DEBUG_EVENTS", False),
+        epilogue_enabled=_bool("EPILOGUE_ENABLED", True),
         eval_model=_str("EVAL_MODEL"),
         eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),
         eval_reasoning_effort=None if eval_effort.lower() == "none" else eval_effort,

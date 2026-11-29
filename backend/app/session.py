@@ -11,6 +11,7 @@ from typing import Awaitable, Callable, Protocol
 from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
 
+from . import epilogue as epilogue_mod
 from . import realtime_adapter as rt
 from . import tools as tools_mod
 from .config import Settings
@@ -30,6 +31,8 @@ SETUP_TIMEOUT_SECONDS = 10.0
 LATENCY_CLIENT_KEYS = ("turn", "ttfa_ms", "ttft_ms", "vad_silence_ms")  # CONTRACT shape of the latency message
 FOLLOWUP_PREFIX = "followup_"
 FUNCTION_OUTPUT_PREFIX = "fco_"
+EPILOGUE_MIN_TURNS = 3  # same threshold as the debrief
+EPILOGUE_END_REASONS = ("client", "timeout")
 NOT_ENGLISH_PREFIX = "not_english_"
 MOOD_NOTE_PREFIX = "mood_note_"
 MOOD_SPEED_PREFIX = "mood_speed_"
@@ -132,6 +135,10 @@ class SessionRelay:
         self._fco_seq = 0
         self._rounds_turn = -1
         self._rounds = 0
+        # ---- for the epilogue only: what the student actually got to hear ----
+        self._patient_lines: list[str] = []  # never logged
+        self._pending_reveals: set[str] = set()  # revealed by the tool, answer not yet spoken
+        self._spoken_reveals: set[str] = set()   # their follow-up reply completed
         # ---- mood (app/mood.py): append-only system notes, voice output speed ----
         self._mood = Mood(persona_for(case.patient_id))
         self._mood_note_sent = self._mood.note()  # baseline: nothing to send until the mood changes
@@ -189,7 +196,26 @@ class SessionRelay:
         log.info("session %s ended reason=%s turns=%d secs=%.1f", self.session_id, reason, self.latency.turns, self._now() - self._started)
         log.info("session %s ledger replies=%d violations=%d locked_leaks=%d", self.session_id, self._ledger.turns,
                  len(self._ledger.violations), self._ledger.leaks)
+        await self._send_epilogue(reason)  # must precede session.ended: the client closes the socket on that
         await self._send({"type": "session.ended", "reason": reason, "turns": self.latency.turns, "usage": self.usage})
+
+    async def _send_epilogue(self, reason: str) -> None:
+        """The voicemail (CONTRACT "epilogue"). Only when we can tell what came out, i.e. reveal_fact was
+        offered. It must never stop session.ended."""
+        try:
+            if (not self.settings.epilogue_enabled or self._client_gone or reason not in EPILOGUE_END_REASONS
+                    or not self._tools_on or "reveal_fact" not in (self._tool_ctx.offered or ())
+                    or self.latency.turns < EPILOGUE_MIN_TURNS):
+                return
+            built = epilogue_mod.build(self.case.patient_id, self._spoken_reveals, self._patient_lines)
+            if built is None:
+                return
+            message, fact_id = built
+            await self._send(message)
+            log.info("session %s epilogue outcome=%s fact_id=%s audio=%s", self.session_id, message["outcome"],
+                     fact_id or "-", message["audio"] is not None)
+        except Exception as exc:
+            log.warning("session %s epilogue failed: %s", self.session_id, type(exc).__name__)
 
     async def _close_upstream(self, up: Upstream | None) -> None:
         if up is None:
@@ -558,6 +584,7 @@ class SessionRelay:
                             await self._mood_flush()
             elif m.get("type") == "transcript.final" and m.get("role") == "patient" and isinstance(m.get("text"), str):
                 self._check_ledger(m["text"])
+                self._patient_lines.append(m["text"])
             await self._send(m)
 
     def _counts_for_turn(self, response_id: str | None) -> bool:
@@ -642,6 +669,10 @@ class SessionRelay:
         epoch = self._resp_epoch.pop(rid, None)
         is_followup = rid in self._followup_ids
         self._followup_ids.discard(rid)
+        if is_followup:
+            if sig.spoke and not cancelled:
+                self._spoken_reveals |= self._pending_reveals
+            self._pending_reveals = set()
         if self._tools_on and (sig.function_calls or timed_out):
             if await self._on_tool_calls(sig, cancelled, timed_out, is_followup, owns, created, epoch):
                 self._resp_turn.pop(rid, None)
@@ -772,6 +803,7 @@ class SessionRelay:
                         if directive is not None else None)
         if self.settings.mood_enabled:
             await self._mood_flush()
+        self._pending_reveals = {r.debug["fact_id"] for _, r in results if r.debug and r.debug["ok"]}
         await self._send_followup(instructions)
         return True
 

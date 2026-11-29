@@ -26,6 +26,7 @@
      - `EVAL_TIMEOUT_SECONDS=20` (capped at 25; the frontend waits 30). No retries.
      - `EVAL_REASONING_EFFORT=low`. Set it to `none` to omit the field. Use a value the model accepts.
      - `EVAL_MAX_OUTPUT_TOKENS=2000` (includes reasoning tokens).
+     - `EPILOGUE_ENABLED=true`: the patient's voicemail after a consultation (`CONTRACT.md`, `epilogue`). Set it to `false` to switch it off. It also needs `REVEAL_TOOL_ENABLED`. The texts are in `backend/epilogues.json` (medical review pending).
      - `CORS_ORIGINS`: comma-separated allowed origins for the REST routes (`GET /patients`, `POST /evaluate`). Empty or unset means `http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000`. A wildcard `*` is ignored.
 5. `python scripts/check_env.py` prints only whether each key is set, never its value.
 6. `python -m pytest -q` runs offline against a fake upstream.
@@ -44,6 +45,13 @@
 ## Evaluation check (server running, costs one model call per transcript and repeat)
 - `python scripts/eval_check.py`: 4 fixed transcripts, prints expected vs got per item, exits 1 on any mismatch.
 - `python scripts/eval_check.py --repeat 3`: same, three times, and reports items whose turn changed between runs.
+
+## Voicemail audio (costs API; without the files only the text is shown)
+- `python scripts/make_epilogues.py` lists the messages and which have audio. No network, no cost.
+- `python scripts/make_epilogues.py --only case_01:sildenafil` records one message with `REALTIME_MODEL` and the patient's own voice, into `backend/epilogues/`. Listen to it first.
+- `python scripts/make_epilogues.py --all` records the missing ones; add `--force` to record all again. Check any "differs from the text" warning, listen to every file, then commit them.
+- **After editing a text in `epilogues.json`, record that message again** (`--only`, or `--all --force`). `--all` alone skips messages that already have a file, so the old words would still be heard.
+- `scripts/record_voicemails.cmd` does the same by double-click. It uses `backend/.env`, or else the one in a sibling `avelios-MedVox-backend` folder, and prints which one.
 
 ## Session behaviour
 - Only one session can be active at a time.

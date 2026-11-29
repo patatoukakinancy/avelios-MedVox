@@ -332,6 +332,57 @@ input:focus-visible {
   color: #85530a;
 }
 
+/* The patient's voicemail after the consultation */
+
+.voicemail {
+  margin-top: 16px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.voicemail.missed {
+  border-left-color: var(--danger);
+}
+
+.voicemail-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.voicemail audio {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.voicemail blockquote {
+  margin: 14px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.voicemail.missed blockquote {
+  background: var(--danger-soft);
+}
+
+.voicemail summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voicemail details {
+  margin-bottom: 12px;
+}
+
 /* History-taking feedback */
 
 .debrief {

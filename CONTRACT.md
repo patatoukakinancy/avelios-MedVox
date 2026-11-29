@@ -2,6 +2,7 @@
 
 ## Rule
 Frontend only ever sees `public_card`. Hidden clinical facts never leave the backend.
+One exception: the `epilogue` message (see WebSocket), sent only once the consultation is over. Only the content of that message may leave.
 
 ## public_card
 { "display_name": str, "age": int, "sex": "female|male", "setting": str, "presenting_complaint": str, "difficulty": "easy|medium|hard", "estimated_minutes": int }
@@ -29,6 +30,7 @@ Server -> client
 - {"type":"latency","turn":int,"ttfa_ms":int|null,"ttft_ms":int|null,"vad_silence_ms":int|null}   vad_silence_ms = configured VAD silence for voice turns (null for text turns); perceived latency = ttfa_ms + vad_silence_ms
 - {"type":"error","code":str,"message":str}   codes so far: busy, bad_message, upstream_closed, upstream_error, not_found, budget_exhausted
 - {"type":"session.ended","reason":"client|timeout|idle|budget|error","turns":int,"usage":{...}}
+- {"type":"epilogue","outcome":"missed|caught","text":str,"takeaway":str,"audio":str|null,"audio_mime":"audio/mpeg|audio/wav"}   optional, additive: a voicemail from the patient a few days later. Sent at most once, immediately BEFORE `session.ended` (the frontend closes the socket on `session.ended`), and it may not be sent at all: only after at least 3 turns, when the session ends with reason "client" or "timeout", the reveal tool was on (otherwise the backend cannot tell what came out) and EPILOGUE_ENABLED is not off. `outcome` "missed" = a key hidden detail did not come out. `text` = what the patient says; `takeaway` = why it mattered. `audio` = the whole MP3 or WAV file, base64, or null (then only the text is shown). It reveals hidden case information on purpose, so it is never sent while the consultation is running. The frontend may ignore it.
 - {"type":"patient_state","emotion":"neutral|shocked|defensive|hurt|worried|relieved|warm|embarrassed","intensity":0..3,"trigger":"appraise|student|barge_in|decay"}   optional, additive, avatar only, no clinical data; the frontend may ignore it and must ignore unknown values. intensity 0 only with emotion "neutral". trigger appraise: sent before that turn's latency. student: text mode before the reply, voice mode when the student's transcript arrives. barge_in: when repeated interruptions are detected. decay: after the reply's latency, when the mood fades a level or returns to neutral.
 
 Debug-only, additive (sent only when the backend runs with DEBUG_EVENTS=1, which is off by default and never on for the demo, because fact ids are hidden case information; the frontend must ignore them):

@@ -6,6 +6,7 @@ import { CallStage } from '../components/CallStage'
 import { Debrief } from '../components/Debrief'
 import { RecordingList } from '../components/RecordingList'
 import { SessionSummary } from '../components/SessionSummary'
+import { Voicemail } from '../components/Voicemail'
 import { formatClock } from '../format'
 import type { PatientSummary, SessionMode } from '../protocol'
 import { transportKind } from '../session/selectTransport'
@@ -150,6 +151,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
             responseTimes={session.responseTimes}
             onRestart={onRestart}
           />
+          {session.epilogue && <Voicemail epilogue={session.epilogue} name={card.display_name} />}
           <RecordingList recordings={recorder.recordings} />
           <Debrief patientId={patient.patient_id} transcript={session.transcript} />
         </>
