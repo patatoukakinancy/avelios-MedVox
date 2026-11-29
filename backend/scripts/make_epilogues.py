@@ -12,9 +12,11 @@ import asyncio
 import base64
 import dataclasses
 import json
+import math
 import re
 import sys
 import wave
+from array import array
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -22,13 +24,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import epilogue as ep  # noqa: E402
 from app import realtime_adapter as rt  # noqa: E402
 from app.cases import load_case  # noqa: E402
-from app.config import Settings, get_settings  # noqa: E402
+from app.config import BACKEND_DIR, Settings, get_settings  # noqa: E402
 from app.models import PatientCase  # noqa: E402
 from app.session import default_connect  # noqa: E402
 
 SAMPLE_RATE = 24_000
 MAX_OUTPUT_TOKENS = 4096  # a whole message is much longer than one patient turn
 TIMEOUT_SECONDS = 60
+# What happened in the last run: message names, lengths, spoken words and fixed reasons. Never a key. Git-ignored.
+REPORT_PATH = BACKEND_DIR / "logs" / "recordings.log"
+# Every message is brought to the same speaking loudness (a soft voice is much quieter than a gruff one).
+TARGET_RMS = 2150
+PEAK_LIMIT = 29_200  # about -1 dBFS: never clip, even if that leaves a message below the target
+WINDOW_SAMPLES = SAMPLE_RATE // 20  # 50 ms
 
 INSTRUCTIONS = (
     "You are {name}, leaving a voicemail message. The user message is your script, not a question. Say it word "
@@ -99,6 +107,29 @@ async def _collect(up) -> tuple[bytes, str]:
             return bytes(pcm), " ".join(said)
 
 
+def speech_rms(samples: array) -> float:
+    """Loudness of the spoken parts only: pauses (under a tenth of the loudest 50 ms) are left out."""
+    power = [sum(x * x for x in w) / len(w)
+             for w in (samples[i:i + WINDOW_SAMPLES] for i in range(0, len(samples), WINDOW_SAMPLES))]
+    spoken = [p for p in power if p > max(power, default=0) / 100]
+    return math.sqrt(sum(spoken) / len(spoken)) if spoken else 0.0
+
+
+def normalize(pcm: bytes) -> bytes:
+    """PCM16 little-endian with one gain for the whole message: the voice itself is unchanged."""
+    samples = array("h", pcm)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    loudness = speech_rms(samples)
+    if not loudness:
+        return pcm
+    gain = min(TARGET_RMS / loudness, PEAK_LIMIT / max(map(abs, samples)))
+    out = array("h", (round(x * gain) for x in samples))
+    if sys.byteorder == "big":
+        out.byteswap()
+    return out.tobytes()
+
+
 def write_wav(path: Path, pcm: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as f:
@@ -108,8 +139,17 @@ def write_wav(path: Path, pcm: bytes) -> None:
         f.writeframes(pcm)
 
 
-async def run(keys: list[str], settings: Settings, audio_dir: Path = ep.AUDIO_DIR, connect=default_connect) -> int:
-    messages, failed = all_messages(), 0
+async def run(keys: list[str], settings: Settings, audio_dir: Path = ep.AUDIO_DIR, connect=default_connect,
+              report: Path | None = None) -> int:
+    messages, failed, lines = all_messages(), 0, []
+
+    def say(line: str) -> None:
+        print(line)
+        lines.append(line)
+        if report is not None:  # rewritten each time, so a stopped run still leaves its result
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text("".join(f"{x}\n" for x in lines), encoding="utf-8")
+
     for key in keys:
         patient_id, message = messages[key]
         try:
@@ -118,13 +158,13 @@ async def run(keys: list[str], settings: Settings, audio_dir: Path = ep.AUDIO_DI
         except Exception as exc:
             failed += 1
             reason = str(exc) if isinstance(exc, RecordingFailed) else type(exc).__name__
-            print(f"FAILED {key}: {reason}")
+            say(f"FAILED {key}: {reason}")
             continue
         path = audio_dir / f"{message.audio}.wav"
-        write_wav(path, pcm)
-        print(f"saved {key} -> {path.name} ({len(pcm) / 2 / SAMPLE_RATE:.1f} s)")
+        write_wav(path, normalize(pcm))
+        say(f"saved {key} -> {path.name} ({len(pcm) / 2 / SAMPLE_RATE:.1f} s)")
         if words(said) != words(message.text):
-            print(f"  WARNING: the recording differs from the text. It said: {said}")
+            say(f"  WARNING: the recording differs from the text. It said: {said}")
     return 1 if failed else 0
 
 
@@ -149,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     if not settings.upstream_configured:
         print("OPENAI_API_KEY / REALTIME_MODEL missing (backend/.env)")
         return 1
-    return asyncio.run(run(keys, settings))
+    return asyncio.run(run(keys, settings, report=REPORT_PATH))
 
 
 if __name__ == "__main__":

@@ -118,7 +118,10 @@ class SessionRelay:
         self._fco_seq = 0
         self._rounds_turn = -1
         self._rounds = 0
-        self._patient_lines: list[str] = []  # for the epilogue only; never logged
+        # ---- for the epilogue only: what the student actually got to hear ----
+        self._patient_lines: list[str] = []  # never logged
+        self._pending_reveals: set[str] = set()  # revealed by the tool, answer not yet spoken
+        self._spoken_reveals: set[str] = set()   # their follow-up reply completed
 
     # ---------- helpers ----------
     def _now(self) -> float:
@@ -173,7 +176,7 @@ class SessionRelay:
                     or not self._tools_on or "reveal_fact" not in (self._tool_ctx.offered or ())
                     or self.latency.turns < EPILOGUE_MIN_TURNS):
                 return
-            built = epilogue_mod.build(self.case.patient_id, self._tool_ctx.revealed, self._patient_lines)
+            built = epilogue_mod.build(self.case.patient_id, self._spoken_reveals, self._patient_lines)
             if built is None:
                 return
             message, fact_id = built
@@ -475,7 +478,8 @@ class SessionRelay:
                 await self._send(error_msg("upstream_error", sig.message or "upstream error"))
                 return
         for m in tr.messages:
-            if m["type"] == "transcript.final" and m.get("role") == "patient":
+            if (m["type"] == "transcript.final" and m.get("role") == "patient"
+                    and not (sig and sig.response_id in self._cancelled)):  # not a cut-off reply
                 self._patient_lines.append(m.get("text") or "")
             await self._send(m)
 
@@ -499,6 +503,10 @@ class SessionRelay:
         epoch = self._resp_epoch.pop(rid, None)
         is_followup = rid in self._followup_ids
         self._followup_ids.discard(rid)
+        if is_followup:
+            if sig.spoke and not cancelled:
+                self._spoken_reveals |= self._pending_reveals
+            self._pending_reveals = set()
         if self._tools_on and (sig.function_calls or timed_out):
             if await self._on_tool_calls(sig, cancelled, timed_out, is_followup, owns, created, epoch):
                 self._resp_turn.pop(rid, None)
@@ -595,6 +603,7 @@ class SessionRelay:
         self._rounds += 1
         instructions = (render_reply_instructions(self._base_prompt, directive.delivery, directive.content_hint)
                         if directive is not None else None)
+        self._pending_reveals = {r.debug["fact_id"] for _, r in results if r.debug and r.debug["ok"]}
         await self._send_followup(instructions)
         return True
 

@@ -7,6 +7,7 @@ only after the session has ended. Audio files are optional (scripts/make_epilogu
 import base64
 import json
 import logging
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
@@ -22,6 +23,8 @@ AUDIO_DIR = BACKEND_DIR / "epilogues"
 # First file found wins. .wav is what make_epilogues.py writes.
 AUDIO_TYPES = ((".wav", "audio/wav"), (".mp3", "audio/mpeg"))
 DEFAULT_MIME = "audio/mpeg"  # sent with audio: null
+SENTENCE_RE = re.compile(r"[^.!?]+[.!?]*")
+NEGATION_RE = re.compile(r"\b(?:no|not|never|nothing|none|nor|cannot)\b|n't\b", re.IGNORECASE)
 
 
 class _Strict(BaseModel):
@@ -61,11 +64,19 @@ def get_epilogues() -> dict[str, PatientEpilogues]:
     return load_epilogues()
 
 
+def statements(lines: Iterable[str]) -> Iterable[str]:
+    """The patient's sentences that tell something: a question ("Viagra? Sorry?") or a denial
+    ("No, I don't skip them") is not a disclosure."""
+    for line in lines:
+        for sentence in SENTENCE_RE.findall(line.replace("’", "'")):
+            if not sentence.rstrip().endswith("?") and not NEGATION_RE.search(sentence):
+                yield sentence.lower()
+
+
 def came_out(entry: Missed, revealed: Iterable[str], patient_lines: Iterable[str]) -> bool:
     if entry.fact_id in revealed:
         return True
-    said = "\n".join(patient_lines).lower()
-    return any(word.lower() in said for word in entry.heard_if)
+    return any(word.lower() in sentence for sentence in statements(patient_lines) for word in entry.heard_if)
 
 
 def choose(patient: PatientEpilogues, revealed: Iterable[str],

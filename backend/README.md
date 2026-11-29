@@ -43,6 +43,8 @@
 - `python scripts/make_epilogues.py` lists the messages and which have audio. No network, no cost.
 - `python scripts/make_epilogues.py --only case_01:sildenafil` records one message with `REALTIME_MODEL` and the patient's own voice, into `backend/epilogues/`. Listen to it first.
 - `python scripts/make_epilogues.py --all` records the missing ones; add `--force` to record all again. Check any "differs from the text" warning, listen to every file, then commit them.
+- **After editing a text in `epilogues.json`, record that message again** (`--only`, or `--all --force`). `--all` alone skips messages that already have a file, so the old words would still be heard.
+- `scripts/record_voicemails.cmd` does the same by double-click. It uses `backend/.env`, or else the one in a sibling `avelios-MedVox-backend` folder, and prints which one.
 
 ## Session behaviour
 - Only one session can be active at a time.

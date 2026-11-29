@@ -4,6 +4,7 @@ import base64
 import logging
 import sys
 import wave
+from array import array
 
 import pytest
 from fastapi.testclient import TestClient
@@ -80,6 +81,18 @@ def test_choose(revealed, lines, outcome, fact_id):
     assert ep.choose(PATIENTS["case_01"], revealed, lines)[:2] == (outcome, fact_id)
 
 
+@pytest.mark.parametrize("pid,fact_id,line", [
+    ("case_01", "sildenafil", "Viagra? Sorry, what do you mean?"),
+    ("case_01", "sildenafil", "No, I've never had sildenafil."),
+    ("case_01", "statin", "I don’t know any atorvastatin."),
+    ("case_02", "diabetes_medication", "No, I don't skip them, dear."),
+    ("case_02", "diabetes_medication", "No, my heart doesn't skip, dear."),
+])
+def test_echoes_and_denials_are_not_disclosures(pid, fact_id, line):
+    entry = next(e for e in PATIENTS[pid].missed if e.fact_id == fact_id)
+    assert not ep.came_out(entry, set(), [line])
+
+
 def test_build_without_audio_file(tmp_path):
     message, fact_id = ep.build("case_02", set(), [], audio_dir=tmp_path)
     assert set(message) == MESSAGE_KEYS and message["type"] == "epilogue"
@@ -138,6 +151,20 @@ def test_fact_said_without_a_tool_call_counts(harness):
     msgs = consult(harness, [lambda rid: text_resp(rid, "I get sildenafil online.")])
     [message] = epilogues(msgs)
     assert message["text"] == PATIENTS["case_01"].missed[1].text
+
+
+def test_a_reveal_whose_answer_was_never_spoken_does_not_count(harness):
+    def silent(rid):  # the follow-up fails: nothing is said
+        return [{"type": "response.created", "response": {"id": rid}},
+                {"type": "response.done", "response": {"id": rid, "status": "failed", "output": []}}]
+
+    setup(harness, Fake([reveal_resp("sildenafil"), silent]))
+    with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
+        ws.receive_json()
+        for _ in range(3):
+            text_turn(ws, "Tell me more.")
+        [message] = epilogues(end(ws))
+    assert message["text"] == PATIENTS["case_01"].missed[0].text
 
 
 def test_case_02_gets_its_own_message(harness):
@@ -249,9 +276,42 @@ def test_script_writes_a_wav_in_the_patients_voice(tmp_path, capsys):
     assert message["audio"] and message["audio_mime"] == "audio/wav"
 
 
+def tone(amplitude, spike=0):
+    """One second of a 240 Hz square-ish tone, then a second of silence; optionally one loud sample."""
+    samples = array("h", [amplitude if (i // 50) % 2 else -amplitude for i in range(24_000)] + [0] * 24_000)
+    samples[0] = spike or samples[0]
+    return samples
+
+
+@pytest.mark.parametrize("amplitude", [700, 6000])
+def test_normalize_brings_speech_to_one_loudness(amplitude):
+    out = array("h", make_epilogues.normalize(tone(amplitude).tobytes()))
+    assert len(out) == 48_000 and make_epilogues.speech_rms(out) == pytest.approx(make_epilogues.TARGET_RMS, rel=0.01)
+    assert out[-1] == 0  # pauses stay silent
+
+
+def test_normalize_never_clips():
+    out = array("h", make_epilogues.normalize(tone(500, spike=20_000).tobytes()))
+    assert max(map(abs, out)) == make_epilogues.PEAK_LIMIT
+
+
+@pytest.mark.parametrize("pcm", [b"", b"\x00\x00" * 4800])
+def test_normalize_leaves_silence_alone(pcm):
+    assert make_epilogues.normalize(pcm) == pcm
+
+
 def test_script_warns_when_the_words_differ(tmp_path, capsys):
     run_script(tmp_path, "Hello dear, it's only me.")
     assert "differs from the text" in capsys.readouterr().out
+
+
+def test_script_writes_a_report(tmp_path):
+    connect, _ = recording_upstream("Hello dear, it's only me.")
+    report = tmp_path / "logs" / "recordings.log"
+    asyncio.run(make_epilogues.run(["case_02:naproxen"], SETTINGS, audio_dir=tmp_path, connect=connect,
+                                   report=report))
+    text = report.read_text(encoding="utf-8")
+    assert "saved case_02:naproxen" in text and "It said: Hello dear" in text and "sk-test" not in text
 
 
 def test_script_failure_writes_nothing_and_hides_the_key(tmp_path, capsys):
