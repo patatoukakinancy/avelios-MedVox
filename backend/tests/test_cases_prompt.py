@@ -185,7 +185,7 @@ def test_reactions_block_file_is_the_ten_line_text():
     lines = block.splitlines()
     assert len(lines) == 10
     assert lines[0].startswith("REACTIONS (your feelings change how you speak")
-    assert lines[-1].startswith("- Show feeling only through your words and rhythm")
+    assert lines[-1].startswith("- Let feelings be heard in the sound of your voice")
     assert "Sorry, I didn't catch that." in lines[-2]
     assert "Example: Student: Any dysuria? Patient: Sorry, any what?" in lines[2]
 
@@ -228,11 +228,11 @@ def test_reactions_prompt_deterministic_and_fully_replaced(pid):
 
 
 @pytest.mark.parametrize("pid", CASE_IDS)
-def test_reactions_grow_prompt_by_at_most_1800_chars(pid):
+def test_reactions_grow_prompt_by_at_most_1900_chars(pid):
     case = load_case(pid)
     before = len(render_prompt(case, _template_without_reactions()))
     after = len(render_prompt(case, _template_with_reactions()))
-    assert 0 < after - before <= 1800, (before, after)
+    assert 0 < after - before <= 1900, (before, after)
 
 
 def test_schema_template_has_reactions_line_after_voice():

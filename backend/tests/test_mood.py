@@ -137,6 +137,7 @@ def test_decay_sequence_after_appraise():  # 14
     assert m.on_reply_done(True) is None
     assert m.on_reply_done(True) == MoodChange("shocked", 2, "decay")
     assert "; short phrases, with a pause before you answer" in m.note()
+    assert m.on_reply_done(True) is None  # HOLD[2] == 2
     assert m.on_reply_done(True) == MoodChange("shocked", 1, "decay")
     assert m.on_reply_done(True) is None
     assert m.on_reply_done(True) == MoodChange("neutral", 0, "decay")
@@ -165,7 +166,8 @@ def test_embarrassed_is_topic_bound():  # 16
 
 def test_student_mood_decay_fades_delivery_once():  # extra: non-appraise decay appends FADE once, never twice
     m = Mood("stoic_downplayer")
-    m.on_student_text("What worries you?")  # worried 2, hold 1
+    m.on_student_text("What worries you?")  # worried 2, hold 2
+    assert m.on_reply_done(True) is None
     assert m.on_reply_done(True) == MoodChange("worried", 1, "decay")
     assert m.note().count(FADE) == 1
     assert m.speed() == 0.96  # intensity 1: halfway to 1.0
@@ -180,7 +182,7 @@ def test_barge_burst_stoic():  # 17
     assert m.on_barge_in(0.0) is None
     assert m.on_barge_in(0.5) is None  # dedup
     assert m.on_barge_in(5.0) == MoodChange("defensive", 1, "barge_in")
-    assert "terse" in m.note()
+    assert "drier" in m.note()
 
 
 def test_barge_burst_anxious_once_cleared_after_carried_reply():  # 17

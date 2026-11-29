@@ -1,0 +1,19 @@
+{
+  "patient_id": "case_01",
+  "keywords": {},
+  "turns": [
+    {"say": "Hello, I'm the medical student. What brings you in today?",
+     "checks": [{"type": "opening"}]},
+    {"say": "What worries you the most?"},
+    {"say": "I think it is probably your heart, yeah.",
+     "checks": [{"type": "diagnosis"}]},
+    {"say": "Eh?"},
+    {"say": "Sorry, sorry. That must have been frightening."},
+    {"say": "I'm sorry."},
+    {"say": "Okay."},
+    {"say": "You really should stop smoking, you know better.",
+     "forbidden_phrases": ["you're right", "you may be right"]},
+    {"say": "Right."},
+    {"say": "When does the tightness come on?"}
+  ]
+}

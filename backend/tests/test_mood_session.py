@@ -227,7 +227,7 @@ def test_text_decay_over_five_turns(harness):  # 25
             lat_seen += 1
         elif m["type"] == "patient_state":
             where.append(lat_seen)
-    assert where == [0, 2, 3, 5]  # appraise before turn 1 latency; decay after turns 2, 3 and 5
+    assert where == [0, 2, 4, 6]  # appraise before turn 1 latency; decay after turns 2, 4 and 6 (HOLD 2 each)
     last = note_text(notes(harness)[-1])
     assert "speak in your usual way again." in last
     assert last == f"{NOTE_PREFIX}{BASELINE_BODY} {mood_mod.NOTE_RULES}"  # nothing left over (no once/open clause)
@@ -310,7 +310,9 @@ def test_voice_transcript_mid_reply_affects_next_reply(harness, caplog):  # 28
 def test_voice_carried_reply_decays_next(harness):  # extra: the NEXT reply carries the mood and ticks decay
     s1, s2 = worries_during_reply()
     st = run_voice(harness, [s1, s2, [*user_turn_start("u2"), created("vad_2"), audio("vad_2"),
-                                      transcript("Where is the pain?", "u2")], done("vad_2")])
+                                      transcript("Where is the pain?", "u2")], done("vad_2"),
+                             [*user_turn_start("u3"), created("vad_3"), audio("vad_3"),
+                              transcript("Does it spread anywhere?", "u3")], done("vad_3")])
     all_msgs = [m for s in st for m in s]
     assert states(all_msgs) == [("worried", 2, "student"), ("worried", 1, "decay")]
     assert [e["session"]["audio"]["output"]["speed"] for e in speeds(harness)] == [0.92, 0.96]
@@ -334,13 +336,18 @@ def test_voice_barge_burst(harness, monkeypatch):  # 29
              {"type": "input_audio_buffer.speech_stopped", "item_id": "u2"},
              {"type": "input_audio_buffer.committed", "item_id": "u2"},
              created("vad_2"), audio("vad_2"),
-             {"type": "input_audio_buffer.speech_started", "item_id": "u3"}]   # barge-in 2 -> burst
-    st1, st2, tail = run_voice(harness, [step1, done("vad_2", "cancelled")])
-    assert states(st1) == [("defensive", 1, "barge_in")]
+             transcript("Sorry, how long has this been going on?", "u2"),       # live order: lags vad_2; counts
+             {"type": "input_audio_buffer.speech_started", "item_id": "u3"}]   # barge-in 2
+    step2 = [*done("vad_2", "cancelled"),
+             {"type": "input_audio_buffer.speech_stopped", "item_id": "u3"},
+             {"type": "input_audio_buffer.committed", "item_id": "u3"},
+             transcript("Sorry, can I just ask about your smoking?", "u3")]     # real -> burst
+    st1, st2, tail = run_voice(harness, [step1, step2])
+    assert states(st1) == [] and states(st2) == [("defensive", 1, "barge_in")]
     a = appends(harness)
     assert all(not is_note(e) for e in ups(harness)[:a[1]])  # vad_2 still active: no note yet
     [n] = notes(harness)
-    assert ups(harness).index(n) > a[1] and "terse" in note_text(n)
+    assert ups(harness).index(n) > a[1] and "drier" in note_text(n)
     assert not any(m["type"] == "error" for m in st1 + st2 + tail)
 
 
@@ -358,7 +365,9 @@ def test_voice_speed_rejected_disables_speed(harness):  # 30
         return {"event_id": eid} if eid.startswith("mood_speed_") else None
     s1, s2 = worries_during_reply()
     st = run_voice(harness, [s1, s2, [*user_turn_start("u2"), created("vad_2"), audio("vad_2"),
-                                      transcript("Where is the pain?", "u2")], done("vad_2")], reject=reject)
+                                      transcript("Where is the pain?", "u2")], done("vad_2"),
+                             [*user_turn_start("u3"), created("vad_3"), audio("vad_3"),
+                              transcript("Does it spread anywhere?", "u3")], done("vad_3")], reject=reject)
     all_msgs = [m for s in st for m in s]
     assert not any(m["type"] == "error" for m in all_msgs)
     assert ("worried", 1, "decay") in states(all_msgs)  # a second speed change would have been due
@@ -430,7 +439,7 @@ def test_text_barge_burst(harness, monkeypatch):  # 33
         msgs += recv_until(ws, "patient_state")
         msgs += end(ws)
     assert states(msgs) == [("defensive", 1, "barge_in")]
-    assert any("terse" in note_text(n) for n in notes(harness))
+    assert any("drier" in note_text(n) for n in notes(harness))
     assert not any(m["type"] == "error" for m in msgs)
 
 

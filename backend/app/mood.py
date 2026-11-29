@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 
 from .director import Directive, INTENSITY_STYLE
-from .personas import persona_delivery
+from .personas import VOICE_ONLY, persona_delivery, persona_vocal
 from .tools import normalize_student
 
 EMOTIONS = ("neutral", "shocked", "defensive", "hurt", "worried", "relieved", "warm", "embarrassed")  # CONTRACT patient_state
@@ -18,11 +18,16 @@ NEGATIVE = frozenset({"shocked", "defensive", "hurt", "worried", "embarrassed"})
 TRIGGERS = ("rushed", "empathy", "reassurance", "apology", "worries", "loss", "embarrassing", "closing")  # precedence order
 SOFTENERS = frozenset({"empathy", "reassurance", "apology"})
 STATE_TRIGGERS = ("appraise", "student", "barge_in", "decay")  # CONTRACT patient_state.trigger
-HOLD = {1: 2, 2: 1, 3: 2}          # carried replies at a level before dropping one level
+HOLD = {1: 2, 2: 2, 3: 2}          # carried replies at a level before dropping one level
 TOPIC_BOUND = frozenset({"embarrassed"})  # straight to neutral after one carried reply
 BARGE_WINDOW_S = 30.0
 BARGE_BURST = 2
 BARGE_DEDUP_S = 1.5
+BARGE_MIN_WORDS = 3                # a real barge-in has >= 3 words, >= 2 of them not fillers (is_real_barge)
+FILLER_WORDS = frozenset({
+    "eh", "uh", "um", "umm", "uhm", "er", "erm", "ah", "oh", "hm", "hmm", "mm", "i", "sorry", "ok", "okay",
+    "yes", "yeah", "yep", "no", "right", "what", "pardon", "so", "well", "wait", "just", "the", "a", "and",
+})
 SPEED_MIN, SPEED_MAX = 0.85, 1.15
 MAX_NOTES = 40                     # per session; enforced in session.py
 NOTE_PREFIX = "NOTE FOR YOUR NEXT ANSWERS (never mention or read out this note): "
@@ -117,7 +122,7 @@ PERSONA_REACTIONS: dict[str, dict[str, Reaction]] = {
         "embarrassing": Reaction("embarrassed", 2,
                                  "quieter and hesitant, a short pause and very few words, maybe a dry deflection first"),
         "closing": Reaction("worried", 1, "a little slower and more serious, no jokes"),
-        "barge_burst": Reaction("defensive", 1, "terse: answer only the exact question in a few words, no jokes"),
+        "barge_burst": Reaction("defensive", 1, "drier and shorter, plain words, no jokes"),
     },
     "anxious_talker": {
         "rushed": Reaction("hurt", 1, "small and quiet, shorter answers, apologising"),
@@ -139,7 +144,7 @@ PERSONA_REACTIONS: dict[str, dict[str, Reaction]] = {
         "loss": Reaction("worried", 1, "quieter and slower"),
         "embarrassing": Reaction("embarrassed", 2, "hesitant, a short pause, few words"),
         "closing": Reaction("worried", 1, "a little slower and more serious"),
-        "barge_burst": Reaction("hurt", 1, "shorter answers"),
+        "barge_burst": Reaction("hurt", 1, "shorter and plainer"),
     },
 }
 
@@ -177,6 +182,15 @@ def classify(text: str) -> str | None:
         if any(p.search(n) for p in TRIGGER_PATTERNS[t]):
             return t
     return None
+
+
+def is_real_barge(text: str) -> bool:
+    """True if a voice line that cut the patient off is a real interruption: >= BARGE_MIN_WORDS words, of which
+    >= 2 are not FILLER_WORDS. Noise and fragments ("Eh?", "I...", "Sorry, sorry, sorry.") are not."""
+    words = re.findall(r"[a-z']+", normalize_student(text or "").lower())
+    if len(words) < BARGE_MIN_WORDS:
+        return False
+    return sum(1 for w in words if w not in FILLER_WORDS) >= 2
 
 
 class Mood:
@@ -282,7 +296,11 @@ class Mood:
     # ---------- outputs ----------
     def note(self) -> str:
         s = self.state
-        body = BASELINE_BODY if s.emotion == "neutral" else f"speak {s.delivery}."
+        if s.emotion == "neutral":
+            body = BASELINE_BODY
+        else:
+            vocal = persona_vocal(self.persona, s.emotion, s.intensity)
+            body = f"speak {s.delivery}." + (f" {VOICE_ONLY}{vocal}." if vocal else "")
         parts = [NOTE_PREFIX + body] + ([s.once] if s.once else []) + ([OPEN_CLAUSE] if s.opened_up else []) + [NOTE_RULES]
         return " ".join(parts)
 

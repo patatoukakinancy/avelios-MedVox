@@ -38,14 +38,18 @@
 - P2 voice (classify before replying, no tools) rejected: measured transcript_lag_ms median ~314 ms (286-405, n=10) > 300.
 - Mood (app/mood.py, pure): appraise + student-line regex + barge-in bursts + decay -> one append-only system note
   per change ("NOTE FOR YOUR NEXT ANSWERS"), voice speed via session.update between turns; instructions never change.
-  `patient_state` on every change. MOOD_ENABLED / MOOD_SPEED kill switches. Never unlocks facts.
+  `patient_state` on every change. MOOD_ENABLED / MOOD_SPEED kill switches. Never unlocks facts. HOLD 2 replies per level.
+  Voice affect: personas.py `voice_range` (fixed, in the VOICE line) + `vocal` table (persona x emotion), sent only
+  wrapped in VOICE_ONLY ("perform with the sound of your voice, never say it") in the note and directed replies.
+  Voice barge-ins count only when their own transcript is real (`mood.is_real_barge`: >= 3 words, >= 2 non-filler);
+  without TRANSCRIBE_MODEL they count at once. Patient never steers the interview (schema rule; behavior_check no-meta-lines).
 - Barge-in: cancel + truncate to heard audio; output of a cancelled response (incl. final transcript) is dropped.
 - POST /evaluate: model returns item_id -> turn|null only; section/label/critical come from rubric.json; `hint` is
   model-only. Needs EVAL_MODEL; any failure is 502 evaluation_failed. Verified: 12/12 identical runs.
 - Prompt wording lives in schema/patient_system_prompt.md and app/reactions_block.md; tests assert key phrases.
 
 ## Checks
-- `pytest -q` (624 offline tests; test_case_lint.py checks case data: patterns, <= 2 sentences / 25 words). Live (ask first): scripts/behavior_check.py, scripts/eval_check.py [--repeat 3].
+- `pytest -q` (820 offline tests; test_case_lint.py checks case data: patterns, <= 2 sentences / 25 words). Live (ask first): scripts/behavior_check.py, scripts/eval_check.py [--repeat 3].
 - Server restart on Windows: stop the python/uvicorn PIDs on :8000 (netstat -ano | findstr :8000), start detached with
   redirected logs in backend/logs/. Never read .env; scripts/check_env.py prints set/unset only.
 

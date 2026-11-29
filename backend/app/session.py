@@ -17,7 +17,7 @@ from .config import Settings
 from .latency import LatencyTracker, append_jsonl
 from .ledger import build_ledger
 from .models import PatientCase
-from .mood import MAX_NOTES, Mood, MoodChange
+from .mood import MAX_NOTES, Mood, MoodChange, is_real_barge
 from .personas import persona_for
 from .prompt import (locked_facts, render_prompt, render_reply_instructions,
                      locked_first_answers, reveal_patterns)
@@ -142,6 +142,8 @@ class SessionRelay:
         self._mood_speed_ok = settings.mood_speed_enabled  # False once the API rejected a speed update
         self._resp_mood_ver: dict[str, int] = {}  # response id -> mood.version at response.created
         self._typed_echo: list[str] = []  # voice: typed lines whose user transcript echo is still to come
+        self._barge_pending: float | None = None  # voice: time of an unconfirmed barge-in (checked on its transcript)
+        self._barge_item: str | None = None       # speech item of that barge-in (None: any next transcript)
 
     # ---------- helpers ----------
     def _now(self) -> float:
@@ -433,9 +435,28 @@ class SessionRelay:
             log.info("session %s truncate audio_end_ms=%d", self.session_id, heard)
         if self.settings.mood_enabled:
             if self._audio_item and played_ms < self._audio_item_bytes // rt.AUDIO_BYTES_PER_MS:
-                await self._emit_mood(self._mood.on_barge_in(self._now()))
+                await self._barge_in_seen()
             if self._active_response is None:
                 await self._mood_flush()
+
+    async def _barge_in_seen(self, item_id: str | None = None, from_speech: bool = False) -> None:
+        """Voice barge-in. With transcription it only records the time (and the speech item); that item's user
+        transcript.final decides whether it counts (is_real_barge). Without TRANSCRIBE_MODEL there is no
+        transcript: count it at once (old way)."""
+        if not self.settings.transcribe_model or self.mode != "voice":
+            await self._emit_mood(self._mood.on_barge_in(self._now()))
+        elif from_speech or self._barge_pending is None:
+            self._barge_pending = self._now()
+            self._barge_item = item_id
+
+    def _take_barge(self, item_id: str | None) -> float | None:
+        """The pending barge-in time if this transcript belongs to it (same item, or either id unknown), cleared."""
+        if self._barge_pending is None:
+            return None
+        if self._barge_item is not None and item_id is not None and item_id != self._barge_item:
+            return None  # a transcript of another (earlier) item: keep waiting for the barging one
+        ts, self._barge_pending, self._barge_item = self._barge_pending, None, None
+        return ts
 
     # ---------- upstream -> client ----------
     async def _upstream_loop(self) -> None:
@@ -470,7 +491,7 @@ class SessionRelay:
                 self._transcript_ready.clear()
                 if (self.settings.mood_enabled and self._active_response
                         and self._active_response not in self._cancelled and self._audio_item_bytes > 0):
-                    await self._emit_mood(self._mood.on_barge_in(self._now()))
+                    await self._barge_in_seen(sig.item_id, from_speech=True)
             elif k == rt.SPEECH_STOPPED:
                 self.latency.start_turn("voice")
             elif k == rt.COMMITTED:
@@ -526,6 +547,10 @@ class SessionRelay:
                     self._tool_ctx.last_student_text = m["text"]
                     self._transcript_ready.set()
                     if self.settings.mood_enabled:
+                        ts = self._take_barge(m.get("item_id"))
+                        if ts is not None:
+                            if is_real_barge(m["text"]):  # noise and fragments ("Eh?", "I...") never count
+                                await self._emit_mood(self._mood.on_barge_in(ts))
                         # mid-reply transcript: affects the NEXT reply; flushed now only if no response is active
                         if not self._tool_ctx.input_not_english:
                             await self._emit_mood(self._mood.on_student_text(m["text"]))
@@ -742,7 +767,8 @@ class SessionRelay:
         if epoch is not None and epoch != self._epoch:
             return False  # the student spoke or typed during the tool wait
         self._rounds += 1
-        instructions = (render_reply_instructions(self._base_prompt, directive.delivery, directive.content_hint)
+        instructions = (render_reply_instructions(self._base_prompt, directive.delivery, directive.content_hint,
+                                                  directive.vocal)
                         if directive is not None else None)
         if self.settings.mood_enabled:
             await self._mood_flush()
