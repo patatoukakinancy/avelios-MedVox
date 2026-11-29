@@ -56,10 +56,11 @@ const CALM: MoodLook = {
 
 export const LOOKS: Record<Emotion, MoodLook> = {
   neutral: CALM,
-  // Sadness: inner brows up, mouth down, heavy lids, eyes on the floor.
+  // Sadness: inner brows up, mouth down, eyes on the floor. The lids only a little lowered:
+  // more would look sleepy or unwell.
   hurt: {
     ...CALM,
-    face: { browInner: 1, frown: 1, eyesClosed: 0.24 },
+    face: { browInner: 1, frown: 1, eyesClosed: 0.15 },
     dy: 8,
     tilt: -5,
     shoulders: -6,

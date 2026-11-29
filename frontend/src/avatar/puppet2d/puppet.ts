@@ -28,7 +28,7 @@ const lookDown: Expression = { values: { eyesClosed: 0.45, gazeY: 1, dy: 9 }, ho
 const EXPRESSIONS: Record<Exclude<CueKind, 'shake'>, Expression> = {
   smile: { values: { smile: 1, squint: 0.4 }, holdMs: 1300 },
   worried: { values: { browInner: 1, eyeWide: 0.5, lipPress: 0.25, dy: 3 }, holdMs: 1800 },
-  sad: { values: { browInner: 0.9, frown: 0.7, eyesClosed: 0.4, gazeY: 0.8, dy: 9 }, holdMs: 2200 },
+  sad: { values: { browInner: 0.9, frown: 0.7, eyesClosed: 0.25, gazeY: 0.8, dy: 9 }, holdMs: 2200 },
   averted: { values: { eyesClosed: 0.3, gazeX: -0.9, gazeY: 0.5, tilt: -9, dy: 4 }, holdMs: 1500 },
   knee: lookDown,
   tummy: lookDown,
