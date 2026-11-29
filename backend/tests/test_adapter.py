@@ -25,7 +25,7 @@ def test_session_update_voice(pid, voice):
     assert s["output_modalities"] == ["audio"]
     assert s["audio"]["output"]["voice"] == voice
     assert s["audio"]["input"]["format"] == {"type": "audio/pcm", "rate": 24000}
-    assert s["audio"]["input"]["transcription"] == {"model": "tm"}
+    assert s["audio"]["input"]["transcription"] == {"model": "tm", "language": "en"}
     td = s["audio"]["input"]["turn_detection"]
     assert td == {"type": "server_vad", "threshold": 0.6, "prefix_padding_ms": 250,
                   "silence_duration_ms": 450, "create_response": True, "interrupt_response": True}
@@ -57,6 +57,16 @@ def test_session_update_reasoning_optional():
 def test_session_update_without_transcribe_model():
     s = rt.build_session_update(load_case("case_01"), Settings(realtime_model="m"), "voice")["session"]
     assert "transcription" not in s["audio"]["input"]
+
+
+def test_transcription_language_configurable():
+    case = load_case("case_01")
+    s = rt.build_session_update(case, Settings(realtime_model="m", transcribe_model="tm",
+                                               transcribe_language=None), "voice")["session"]
+    assert s["audio"]["input"]["transcription"] == {"model": "tm"}
+    s = rt.build_session_update(case, Settings(realtime_model="m", transcribe_model="tm",
+                                               transcribe_language="fr"), "voice")["session"]
+    assert s["audio"]["input"]["transcription"]["language"] == "fr"
 
 
 def test_encoders():

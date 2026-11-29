@@ -18,6 +18,7 @@ class Settings:
     openai_api_key: str = field(default="", repr=False)
     realtime_model: str = ""
     transcribe_model: str = ""
+    transcribe_language: str | None = "en"  # ISO-639-1; None omits the field
     max_session_seconds: float = 720
     idle_timeout_seconds: float = 90
     max_output_tokens: int = 500
@@ -36,6 +37,11 @@ class Settings:
     # Selective disclosure by tool gating: locked facts only through reveal_fact (independent of the director).
     reveal_tool_enabled: bool = True
     max_reveals_per_session: int = 20
+    # Voice: a reveal_fact call that arrives before the student's transcript waits this long for it (then fails closed).
+    transcript_wait_ms: int = 800
+    # Server-side mood (app/mood.py): append-only system notes; MOOD_SPEED adds voice output speed (voice only).
+    mood_enabled: bool = True
+    mood_speed_enabled: bool = True
     debug_events: bool = False  # debug.hello / debug.reveal to the client (fact ids!): behavior_check only, never demo
     # POST /evaluate (Responses API). Empty eval_model -> evaluation_failed.
     eval_model: str = ""
@@ -113,10 +119,12 @@ def get_settings() -> Settings:
     load_env()
     effort = _str("REASONING_EFFORT", "minimal")
     eval_effort = _str("EVAL_REASONING_EFFORT", "low")
+    lang = _str("TRANSCRIBE_LANGUAGE", "en")
     return Settings(
         openai_api_key=_str("OPENAI_API_KEY"),
         realtime_model=_str("REALTIME_MODEL"),
         transcribe_model=_str("TRANSCRIBE_MODEL"),
+        transcribe_language=None if lang.lower() == "none" else lang,
         max_session_seconds=_num("MAX_SESSION_SECONDS", 720, float),
         idle_timeout_seconds=_num("IDLE_TIMEOUT_SECONDS", 90, float),
         max_output_tokens=_num("MAX_OUTPUT_TOKENS", 500, int),
@@ -132,6 +140,9 @@ def get_settings() -> Settings:
         max_appraise_per_session=max(0, _num("MAX_APPRAISE_PER_SESSION", 10, int)),
         reveal_tool_enabled=_bool("REVEAL_TOOL_ENABLED", True),
         max_reveals_per_session=max(0, _num("MAX_REVEALS_PER_SESSION", 20, int)),
+        transcript_wait_ms=max(0, _num("TRANSCRIPT_WAIT_MS", 800, int)),
+        mood_enabled=_bool("MOOD_ENABLED", True),
+        mood_speed_enabled=_bool("MOOD_SPEED", True),
         debug_events=_bool("DEBUG_EVENTS", False),
         eval_model=_str("EVAL_MODEL"),
         eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),

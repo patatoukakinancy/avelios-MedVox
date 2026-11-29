@@ -286,7 +286,9 @@ def test_voice_preamble_with_reveal_gets_followup(harness):
 
     def on_audio():
         return ([{"type": "input_audio_buffer.speech_started", "item_id": "u1"},
-                 {"type": "input_audio_buffer.speech_stopped", "item_id": "u1"}] + preamble_reveal("vad_1"))
+                 {"type": "input_audio_buffer.speech_stopped", "item_id": "u1"},
+                 {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1",
+                  "transcript": "How many a day do you smoke?"}] + preamble_reveal("vad_1"))
     setup(harness, Fake([], voice=True, on_audio=on_audio))
     with TestClient(main.app).websocket_connect(URL_VOICE) as ws:
         ws.receive_json()

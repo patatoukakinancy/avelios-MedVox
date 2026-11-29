@@ -185,7 +185,7 @@ def test_reactions_block_file_is_the_ten_line_text():
     lines = block.splitlines()
     assert len(lines) == 10
     assert lines[0].startswith("REACTIONS (your feelings change how you speak")
-    assert lines[-1].startswith("- Show feeling only through your words and rhythm")
+    assert lines[-1].startswith("- Let feelings be heard in the sound of your voice")
     assert "Sorry, I didn't catch that." in lines[-2]
     assert "Example: Student: Any dysuria? Patient: Sorry, any what?" in lines[2]
 
@@ -228,11 +228,11 @@ def test_reactions_prompt_deterministic_and_fully_replaced(pid):
 
 
 @pytest.mark.parametrize("pid", CASE_IDS)
-def test_reactions_grow_prompt_by_at_most_1800_chars(pid):
+def test_reactions_grow_prompt_by_at_most_1900_chars(pid):
     case = load_case(pid)
     before = len(render_prompt(case, _template_without_reactions()))
     after = len(render_prompt(case, _template_with_reactions()))
-    assert 0 < after - before <= 1800, (before, after)
+    assert 0 < after - before <= 1900, (before, after)
 
 
 def test_schema_template_has_reactions_line_after_voice():
@@ -283,3 +283,23 @@ def test_reactions_lengths_summary(capsys):
             before = len(render_prompt(case, _template_without_reactions()))
             after = len(render_prompt(case, _template_with_reactions()))
             print(f"\n[reactions] {pid}: {before} -> {after} chars (+{after - before})")
+
+
+@pytest.mark.parametrize("pid", ["case_01", "case_02"])
+def test_prompt_rules_open_question_offtopic_unclear(pid):
+    p = prompt_mod.render_prompt(load_case(pid), locked=True)
+    # open "what's the problem?" at any point -> opening_line only, no symptom details
+    assert "at ANY point in the interview, answer only with opening_line" in p
+    assert "If the student's first message is a greeting" not in p
+    # off-topic remarks never trigger reaction_to_plan
+    assert "reaction_to_plan applies ONLY after the student has actually explained a plan" in p
+    assert "unrelated to your health and this visit" in p
+    # unclear / non-English input: no guessing, no fact, no tool
+    assert "never guess what they meant" in p and "call no tool" in p
+    assert "say in English that you only speak English" not in p  # old, conflicting wording gone
+
+
+def test_reveal_tool_forbids_guessing():
+    from app.tools import REVEAL_DESCRIPTION
+    assert "Never call it on a guess" in REVEAL_DESCRIPTION
+    assert "not in English" in REVEAL_DESCRIPTION
