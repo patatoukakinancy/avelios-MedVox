@@ -288,8 +288,10 @@ def test_reactions_lengths_summary(capsys):
 @pytest.mark.parametrize("pid", ["case_01", "case_02"])
 def test_prompt_rules_open_question_offtopic_unclear(pid):
     p = prompt_mod.render_prompt(load_case(pid), locked=True)
-    # P6: only the FIRST greeting / open question gets opening_line; later specific questions get their answer
-    assert "only the student's FIRST greeting or first open question about why you came" in p
+    # opening_line is said once, for the first open question; a plain greeting gets only a greeting back
+    assert "opening_line is the GIST of your first answer, not a script" in p
+    assert "It is said ONCE per conversation" in p
+    assert "NEVER say it again or reword it" in p
     assert "at ANY point in the interview" not in p
     assert "gets the answer to that specific question" in p
     # P6: student claims of results or scans -> patient has had none
