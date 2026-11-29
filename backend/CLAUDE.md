@@ -44,12 +44,17 @@
   Voice barge-ins count only when their own transcript is real (`mood.is_real_barge`: >= 3 words, >= 2 non-filler);
   without TRANSCRIBE_MODEL they count at once. Patient never steers the interview (schema rule; behavior_check no-meta-lines).
 - Barge-in: cancel + truncate to heard audio; output of a cancelled response (incl. final transcript) is dropped.
+- Case creator (app/case_generator.py, case_lint.py, gen_adapter.py): POST /generate-case drafts a case (model -> pydantic
+  -> lint, one retry), POST /cases saves it as the next free case_NN. Needs GENERATE_MODEL. `osce_behavior.persona` is the
+  new optional persona field (`personas.case_persona`). Per-case backend-only fields `osce_behavior.avoid_terms` (lint +
+  behavior_check jargon) and `rubric_extra` (`evaluate.rubric_for_case`, added to rubric.json items in /evaluate); both are
+  excluded from the patient prompt (`prompt.BACKEND_ONLY_BEHAVIOR`). Offline tests only; NOT yet run against the live API.
 - POST /evaluate: model returns item_id -> turn|null only; section/label/critical come from rubric.json; `hint` is
   model-only. Needs EVAL_MODEL; any failure is 502 evaluation_failed. Verified: 12/12 identical runs.
 - Prompt wording lives in schema/patient_system_prompt.md and app/reactions_block.md; tests assert key phrases.
 
 ## Checks
-- `pytest -q` (820 offline tests; test_case_lint.py checks case data: patterns, <= 2 sentences / 25 words). Live (ask first): scripts/behavior_check.py, scripts/eval_check.py [--repeat 3].
+- `pytest -q` (865 offline tests; test_case_lint.py checks case data: patterns, <= 2 sentences / 25 words). Live (ask first): scripts/behavior_check.py, scripts/eval_check.py [--repeat 3].
 - Server restart on Windows: stop the python/uvicorn PIDs on :8000 (netstat -ano | findstr :8000), start detached with
   redirected logs in backend/logs/. Never read .env; scripts/check_env.py prints set/unset only.
 

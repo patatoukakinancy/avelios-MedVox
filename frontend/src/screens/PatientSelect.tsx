@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react'
 import { listPatients } from '../api/patients'
+import { ModePicker } from '../components/ModePicker'
 import { PatientPortrait } from '../components/PatientPortrait'
 import type { PatientSummary, SessionMode } from '../protocol'
-
-const MODES: { value: SessionMode; label: string }[] = [
-  { value: 'voice', label: 'Voice' },
-  { value: 'text', label: 'Text' },
-]
 
 interface Props {
   mode: SessionMode
   onModeChange: (mode: SessionMode) => void
   onStart: (patient: PatientSummary) => void
+  onCreate: () => void
 }
 
-export function PatientSelect({ mode, onModeChange, onStart }: Props) {
+export function PatientSelect({ mode, onModeChange, onStart, onCreate }: Props) {
   // null while loading
   const [patients, setPatients] = useState<PatientSummary[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -34,16 +31,11 @@ export function PatientSelect({ mode, onModeChange, onStart }: Props) {
         <p className="brand">MedVox</p>
         <h1>Choose a patient</h1>
         <p className="muted">Practise history-taking with a virtual patient.</p>
+        <button type="button" className="secondary create-link" onClick={onCreate}>
+          Teacher: create a new patient
+        </button>
       </header>
-      <fieldset className="mode-picker">
-        <legend>Consultation mode</legend>
-        {MODES.map(({ value, label }) => (
-          <label key={value}>
-            <input type="radio" name="mode" checked={mode === value} onChange={() => onModeChange(value)} />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      <ModePicker mode={mode} onModeChange={onModeChange} />
       {failed && (
         <p role="alert">Could not load patients. Check that the backend is running, then reload the page.</p>
       )}

@@ -77,7 +77,7 @@ VOICE_ONLY = "Perform this only with the sound of your voice, never say or descr
 # Kept for callers/tests that read the REACTIONS line table directly.
 PERSONA_LINES = {name: p["reaction_line"] for name, p in PERSONAS.items()}
 
-# TODO: read osce_behavior.emotional_profile.persona when the schema adds it; drop this table then.
+# Built-in personas of the two hand-written cases. A case's own osce_behavior.persona wins (case_persona).
 PATIENT_PERSONAS = {
     "case_01": "stoic_downplayer",
     "case_02": "anxious_talker",
@@ -86,6 +86,12 @@ PATIENT_PERSONAS = {
 
 def persona_for(patient_id: str) -> str:
     return PATIENT_PERSONAS.get(patient_id, "generic")
+
+
+def case_persona(case) -> str:
+    """The case's own persona if it names a known one, else the built-in table, else "generic"."""
+    own = getattr(case.osce_behavior, "persona", None)
+    return own if own in PERSONAS else persona_for(case.patient_id)
 
 
 def persona_line(patient_id: str) -> str:

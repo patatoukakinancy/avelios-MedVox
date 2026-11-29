@@ -42,3 +42,34 @@ def list_patients(cases_dir: Path = CASES_DIR) -> list[dict]:
         case = load_case(pid, cases_dir)
         out.append({"patient_id": case.patient_id, "public_card": case.public_card.model_dump()})
     return out
+
+
+class CaseLimitReached(Exception):
+    """All case_00 .. case_99 ids are taken."""
+
+
+def next_patient_id(cases_dir: Path = CASES_DIR) -> str:
+    taken = set(list_patient_ids(cases_dir))
+    for n in range(100):
+        pid = f"case_{n:02d}"
+        if pid not in taken:
+            return pid
+    raise CaseLimitReached("no free case id")
+
+
+def save_case(data: dict, cases_dir: Path = CASES_DIR) -> PatientCase:
+    """Validate data, give it the next free case_NN (any patient_id in data is ignored) and write the file.
+
+    Raises pydantic.ValidationError for an invalid case. Never overwrites an existing file."""
+    for _ in range(100):
+        pid = next_patient_id(cases_dir)
+        case = PatientCase.model_validate({**data, "schema_version": "1.0", "patient_id": pid})
+        path = cases_dir / f"{pid}.json"
+        try:
+            with path.open("x", encoding="utf-8") as f:  # "x": fails instead of overwriting (a concurrent save)
+                json.dump(case.model_dump(exclude_none=True), f, indent=2, ensure_ascii=False)
+                f.write("\n")
+        except FileExistsError:
+            continue
+        return case
+    raise CaseLimitReached("no free case id")

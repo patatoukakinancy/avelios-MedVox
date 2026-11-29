@@ -48,6 +48,11 @@ class Settings:
     eval_timeout_seconds: float = 20  # frontend waits 30 s; clamped to [1, 25]
     eval_reasoning_effort: str | None = "low"
     eval_max_output_tokens: int = 2000  # includes reasoning tokens
+    # POST /generate-case (Responses API, teacher tool). GENERATE_MODEL, else EVAL_MODEL; neither -> generation_failed.
+    generate_model: str = ""
+    generate_timeout_seconds: float = 90
+    generate_reasoning_effort: str | None = "low"
+    generate_max_output_tokens: int = 8000  # a full case is ~2-3k tokens; includes reasoning tokens
 
     @property
     def upstream_configured(self) -> bool:
@@ -119,6 +124,7 @@ def get_settings() -> Settings:
     load_env()
     effort = _str("REASONING_EFFORT", "minimal")
     eval_effort = _str("EVAL_REASONING_EFFORT", "low")
+    gen_effort = _str("GENERATE_REASONING_EFFORT", "low")
     lang = _str("TRANSCRIBE_LANGUAGE", "en")
     return Settings(
         openai_api_key=_str("OPENAI_API_KEY"),
@@ -148,4 +154,8 @@ def get_settings() -> Settings:
         eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),
         eval_reasoning_effort=None if eval_effort.lower() == "none" else eval_effort,
         eval_max_output_tokens=max(16, _num("EVAL_MAX_OUTPUT_TOKENS", 2000, int)),
+        generate_model=_str("GENERATE_MODEL") or _str("EVAL_MODEL"),  # same model as /evaluate unless set
+        generate_timeout_seconds=min(180.0, max(5.0, _num("GENERATE_TIMEOUT_SECONDS", 90, float))),
+        generate_reasoning_effort=None if gen_effort.lower() == "none" else gen_effort,
+        generate_max_output_tokens=max(1500, _num("GENERATE_MAX_OUTPUT_TOKENS", 8000, int)),
     )
