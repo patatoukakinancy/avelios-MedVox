@@ -122,9 +122,11 @@ export function PatientFile({ patient, mode, onModeChange, onBack, onTry }: Prop
 
   return (
     <main className="patient-file">
-      <header className="intro">
+      <header className="intro split brand-row">
         <p className="brand">MedVox · Teacher</p>
-        <BackButton onClick={onBack} />
+        <div className="intro-actions">
+          <BackButton onClick={onBack} />
+        </div>
       </header>
 
       <section className="editor-section">

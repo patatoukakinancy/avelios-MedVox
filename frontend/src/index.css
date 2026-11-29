@@ -243,6 +243,12 @@ main.patient-list {
   margin-top: 0;
 }
 
+/* A header with no title: the actions are level with the brand itself. */
+.intro.split.brand-row .brand {
+  width: auto;
+  margin: 0;
+}
+
 .mode-picker {
   display: flex;
   gap: 20px;
