@@ -118,9 +118,7 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
           <Avatar name={card.display_name} />
           <div>
             <h1>{card.display_name}</h1>
-            <p className="muted">
-              {card.setting} · {card.presenting_complaint}
-            </p>
+            <p className="muted">{card.presenting_complaint}</p>
             {transportKind === 'mock' && <span className="badge mock">Mock session</span>}
           </div>
         </div>

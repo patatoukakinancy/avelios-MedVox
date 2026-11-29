@@ -334,7 +334,7 @@ export function CreatePatient({ mode, onModeChange, onBack, onStart }: Props) {
             <div>
               <h2>{saved.public_card.display_name}</h2>
               <p className="muted">
-                {saved.public_card.age}, {saved.public_card.sex} · {saved.public_card.setting}
+                {saved.public_card.age}, {saved.public_card.sex}
               </p>
             </div>
           </div>
