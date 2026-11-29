@@ -1,6 +1,6 @@
 # MedVox: Standardized Patient Voice Simulator
 
-> 🏆 **This project was created at [hackaTUM 2026](https://hack.tum.de/) (November 2026), for the Avelios challenge "VIP – Virtual Interview Patient": _give every future doctor a patient to practise on_.**
+> **This project was created at [hackaTUM 2026](https://hack.tum.de/) (November 2026), for the Avelios challenge "VIP – Virtual Interview Patient": _give every future doctor a patient to practise on_.**
 > It was built as a 36-hour hackathon project.
 
 A voice patient that medical students can talk to, to practise history-taking in English.
