@@ -13,6 +13,8 @@ export interface PublicCard {
 export interface PatientSummary {
   patient_id: string
   public_card: PublicCard
+  // False for built-in patients. Only GET /patients sends it.
+  deletable?: boolean
 }
 
 export type Role = 'user' | 'patient'

@@ -305,8 +305,78 @@ button.role-toggle[aria-checked='true']:hover:not(:disabled) {
   text-transform: none;
 }
 
-.card button {
+.card .start {
   margin-top: auto;
+}
+
+/* Teacher: delete a patient */
+
+.card {
+  position: relative;
+}
+
+.card:has(.card-delete) .identity {
+  padding-right: 36px;
+}
+
+button.card-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.card-delete:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.card-delete svg {
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+dialog.confirm {
+  width: min(420px, calc(100% - 32px));
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 25%);
+  overflow-wrap: anywhere;
+}
+
+dialog.confirm::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog.confirm p {
+  margin: 10px 0 18px;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+button.danger-solid {
+  background: var(--danger);
+  color: #fff;
+}
+
+button.danger-solid:hover:not(:disabled) {
+  background: #912018;
 }
 
 /* Consultation */

@@ -164,3 +164,21 @@ export async function saveCase(data: CaseData, signal: AbortSignal): Promise<Pat
   }
   return { patient_id: body.patient_id, public_card: body.public_card as unknown as PublicCard }
 }
+
+// ---------- DELETE /cases/{patient_id} ----------
+
+export async function deleteCase(patientId: string): Promise<void> {
+  if (transportKind === 'mock') {
+    await wait(600, new AbortController().signal)
+    return
+  }
+  const response = await fetch(`/cases/${encodeURIComponent(patientId)}`, {
+    method: 'DELETE',
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  })
+  if (response.ok) return
+  const error = await readError(response, 'DELETE /cases')
+  // Already gone, for example deleted in another tab: that is what was asked for.
+  if (error.code === 'not_found') return
+  throw error
+}

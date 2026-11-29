@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { deleteCase } from '../api/cases'
 import { listPatients } from '../api/patients'
+import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog'
 import { ModePicker } from '../components/ModePicker'
 import { PatientPortrait } from '../components/PatientPortrait'
 import type { PatientSummary, SessionMode } from '../protocol'
@@ -18,6 +20,8 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: P
   // null while loading
   const [patients, setPatients] = useState<PatientSummary[] | null>(null)
   const [failed, setFailed] = useState(false)
+  // The patient the teacher asked to delete, until confirmed or cancelled.
+  const [pendingDelete, setPendingDelete] = useState<PatientSummary | null>(null)
 
   useEffect(() => {
     listPatients()
@@ -27,6 +31,12 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: P
         setFailed(true)
       })
   }, [])
+
+  async function remove(patientId: string) {
+    await deleteCase(patientId)
+    setPatients((previous) => previous?.filter((patient) => patient.patient_id !== patientId) ?? null)
+    setPendingDelete(null)
+  }
 
   return (
     <main>
@@ -57,6 +67,19 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: P
           const card = patient.public_card
           return (
             <li key={patient.patient_id} className="card">
+              {teacher && patient.deletable && (
+                <button
+                  type="button"
+                  className="card-delete"
+                  aria-label={`Delete ${card.display_name}`}
+                  title="Delete patient"
+                  onClick={() => setPendingDelete(patient)}
+                >
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+                  </svg>
+                </button>
+              )}
               <div className="identity">
                 <PatientPortrait patientId={patient.patient_id} name={card.display_name} />
                 <div>
@@ -71,11 +94,20 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: P
                 <span className={`badge ${card.difficulty}`}>{card.difficulty}</span>
                 <span className="muted">about {card.estimated_minutes} min</span>
               </div>
-              <button onClick={() => onStart(patient)}>Start consultation</button>
+              <button className="start" onClick={() => onStart(patient)}>
+                Start consultation
+              </button>
             </li>
           )
         })}
       </ul>
+      {pendingDelete && (
+        <ConfirmDeleteDialog
+          name={pendingDelete.public_card.display_name}
+          onCancel={() => setPendingDelete(null)}
+          onDelete={() => remove(pendingDelete.patient_id)}
+        />
+      )}
     </main>
   )
 }
