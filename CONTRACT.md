@@ -96,5 +96,18 @@ Deletes a saved case for good. No body. No login: it is as open as the other rou
 - 403 protected_case for the built-in patients: their voicemail, persona and avatar are tied to the id, so a new case with that id would inherit them.
 - 400 bad_request (not a case_NN id), 404 not_found. Errors use { "error": {"code": str, "message": str} }.
 
+## /submissions: recordings sent to the teacher  (implemented; additive)
+A recording leaves the browser only when the student presses "Send to teacher". No login and no database: the backend keeps one media file and one JSON file per submission, and **whoever can reach the server can see all of them** (the student view only filters by what that browser sent). Run it only on a local or trusted network. No model is called: these routes cost nothing.
+
+Submission = { "id": str (32 hex), "patient_id": str, "patient_name": str, "student_name": str|null, "kind": "audio|video", "seconds": int, "bytes": int, "created_at": str (ISO 8601 UTC), "comment": str|null, "commented_at": str|null }
+`patient_name` is taken by the server from the public_card when the recording arrives, so it stays right if the case is later deleted.
+
+- POST /submissions?patient_id=<id>&kind=audio|video&seconds=<int>&student_name=<optional, up to 60 chars> : the body is the recording itself (not multipart, not JSON). Content-Type: audio/mp4, audio/webm, video/mp4 or video/webm (codec parameters are allowed) and it must match `kind`. -> 201 Submission
+- GET /submissions -> [Submission], newest first
+- GET /submissions/{id}/media -> the file, with Range support; 404 not_found
+- PUT /submissions/{id}/comment { "comment": str (1-2000 chars) } -> 200 Submission; replaces an earlier comment
+
+Errors: { "error": {"code": str, "message": str} }: 400 bad_request, 404 not_found, 409 submission_limit (50 kept), 413 too_large (over 200 MB). There is no delete route: remove files from backend/submissions/ by hand.
+
 ## Planned (shapes to be agreed before implementation)
 - Per-case rubric (the rubric is still one generic file); structured history extraction from the talk

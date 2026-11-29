@@ -4,7 +4,7 @@ import time
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
 from . import case_generator as gen_mod
@@ -13,12 +13,14 @@ from . import eval_adapter
 from . import gen_adapter
 from . import evaluate as eval_mod
 from . import session as session_mod
+from . import submissions as subs_mod
 from .cases import (CaseLimitReached, CaseNotFound, CaseProtected, InvalidPatientId, delete_case, list_patients,
                     load_case, save_case)
 from .config import get_cors_origins, get_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("medvox.evaluate")
+subs_log = logging.getLogger("medvox.submissions")
 
 # Broken rubric.json or epilogues.json stops the server at import, before the first request.
 eval_mod.get_rubric()
@@ -31,7 +33,7 @@ CORS_ORIGINS = get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     allow_credentials=False,
 )
@@ -41,6 +43,8 @@ settings_provider = get_settings
 upstream_connect = session_mod.default_connect
 evaluate_call = eval_adapter.call  # async (settings, instructions, content, schema) -> (raw dict, usage)
 generate_call = gen_adapter.call  # async (settings, instructions, content) -> (raw dict, usage)
+submissions_dir = subs_mod.SUBMISSIONS_DIR
+submission_max_bytes = subs_mod.MAX_BYTES
 
 
 @app.get("/patients")
@@ -172,6 +176,76 @@ def delete_saved_case(patient_id: str) -> Response:
         return _http_error(404, "not_found", "unknown patient_id")
     log.info("delete-case patient_id=%s status=204", patient_id)
     return Response(status_code=204)
+
+
+# ---------- recordings sent to the teacher ----------
+
+@app.post("/submissions")
+async def post_submission(request: Request) -> JSONResponse:
+    """A student sends a recording: the body is the media file itself, the details are query parameters."""
+    query = request.query_params
+    kind, student_name = query.get("kind", ""), query.get("student_name", "").strip()
+    mime = subs_mod.media_type(request.headers.get("content-type", ""))
+    try:
+        seconds = int(query.get("seconds", ""))
+    except ValueError:
+        seconds = -1
+    if (kind not in subs_mod.KINDS or mime is None or not mime.startswith(f"{kind}/")
+            or not 0 <= seconds <= subs_mod.MAX_SECONDS or len(student_name) > subs_mod.MAX_NAME):
+        return _http_error(400, "bad_request", "expected kind (audio|video) with a matching mp4 or webm "
+                                               "Content-Type, seconds, and a name of up to "
+                                               f"{subs_mod.MAX_NAME} characters")
+    try:
+        case = load_case(query.get("patient_id", ""))
+    except InvalidPatientId:
+        return _http_error(400, "bad_request", "invalid patient_id")
+    except (CaseNotFound, ValueError):
+        return _http_error(404, "not_found", "unknown patient_id")
+    try:
+        meta = await subs_mod.save(request.stream(), patient_id=case.patient_id,
+                                   patient_name=case.public_card.display_name, student_name=student_name or None,
+                                   kind=kind, mime=mime, seconds=seconds, directory=submissions_dir,
+                                   max_bytes=submission_max_bytes)
+    except subs_mod.RecordingTooLarge:
+        return _http_error(413, "too_large", "the recording is too large")
+    except subs_mod.RecordingEmpty:
+        return _http_error(400, "bad_request", "the recording is empty")
+    except subs_mod.SubmissionLimit:
+        return _http_error(409, "submission_limit", f"there is room for {subs_mod.MAX_SUBMISSIONS} recordings")
+    subs_log.info("submission saved id=%s patient_id=%s kind=%s bytes=%d", meta["id"], meta["patient_id"], kind,
+                  meta["bytes"])
+    return JSONResponse(status_code=201, content=subs_mod.public(meta))
+
+
+@app.get("/submissions")
+def get_submissions() -> list[dict]:
+    return [subs_mod.public(meta) for meta in subs_mod.list_all(submissions_dir)]
+
+
+@app.get("/submissions/{submission_id}/media")
+def get_submission_media(submission_id: str) -> Response:
+    try:
+        path, mime = subs_mod.media_file(submission_id, submissions_dir)
+    except (subs_mod.SubmissionNotFound, ValueError):
+        return _http_error(404, "not_found", "unknown submission")
+    # FileResponse answers Range requests, which the player needs to seek.
+    return FileResponse(path, media_type=mime, headers={"X-Content-Type-Options": "nosniff"})
+
+
+@app.put("/submissions/{submission_id}/comment")
+async def put_submission_comment(submission_id: str, request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:
+        return _http_error(400, "bad_request", "body must be JSON")
+    comment = body.get("comment") if isinstance(body, dict) else None
+    if not isinstance(comment, str) or not 0 < len(comment.strip()) <= subs_mod.MAX_COMMENT:
+        return _http_error(400, "bad_request", f"expected a comment of 1-{subs_mod.MAX_COMMENT} characters")
+    try:
+        meta = subs_mod.set_comment(submission_id, comment.strip(), submissions_dir)
+    except (subs_mod.SubmissionNotFound, ValueError):
+        return _http_error(404, "not_found", "unknown submission")
+    return JSONResponse(subs_mod.public(meta))
 
 
 async def _reject(ws: WebSocket, code: str, message: str) -> None:
