@@ -53,17 +53,22 @@
 - Server restart on Windows: stop the python/uvicorn PIDs on :8000 (netstat -ano | findstr :8000), start detached with
   redirected logs in backend/logs/. Never read .env; scripts/check_env.py prints set/unset only.
 
-## Status (2026-11-28) and open items
-- Branch `backend` is at the same history as `main` (merged, main pushed). Later commits 6d535cd, 69aa751 are local only.
-- Part B (/evaluate) works in Text end to end. NOT yet verified with real voice (needs TRANSCRIBE_MODEL and a mic).
-- Open: A1 sister missing in "what worries you" (20-word cap on directed replies; 25 gave 3-sentence replies), A2 "no tests"
-  volunteered, A3 daughter's age missing in both cases, A4 "maybe longer" (case wording "a couple of months"),
-  A7 VAD noise (keep VAD_SILENCE_MS >= 400), A9 barge-in with real voice. A5 fixed (case lines shortened, lint test).
-- 2026-11-29 behavior_check 3 runs/patient with the reveal gate: 0 leaks in case_01 (was bp_medication, smoking);
-  German line gets "didn't catch that" 3/3. Still open: case_02 ramipril not listed on "any regular medicines?"
-  (direct-disclosure 2/3 FAIL, pre-existing), occasional 3-sentence replies, Margaret says "a bit lonely" on "how are things
-  at home?" (persona, not the locked fact). German with a real microphone NOT yet tested.
-- Open: avoid wasted reveal_fact calls (`bad_id`); Γ2/Γ3 disconnect and latency spike unexplained; MAX_OUTPUT_TOKENS must be empty or >= 500;
-  rubric items and critical flags need mentor review.
-- Housekeeping: `git stash@{0}` holds only npm package-lock libc noise (safe to drop). Do not commit or push unless asked.
-
+## Status (2026-11-29) and open items
+- Branch `backend` == `main` == origin (81599bd, pushed). Everything below is merged. Do not commit or push unless asked.
+- Done in this stretch: reveal gate (`reveal_patterns`), English gate, consistency ledger, mood + voice affect, real-barge-in
+  rule, anti-steering rule, P6 prompt restructure (9 HARD RULES first; only the FIRST greeting/open question gets
+  opening_line; claims about results/scans -> "I haven't had any"). Prompt is still ~4k tokens (facts + JSON dominate).
+- Model: `gpt-realtime-2.1` (full) gave clearly more audible emotion than `-mini` in a real mic test (user-confirmed);
+  ~3.2x audio / 6.7x text cost, latency about the same (measured ttfa median ~670 ms). Set via REALTIME_MODEL in
+  backend/.env (never read it; check_env.py prints set/unset only). Live behavior_check results below are mostly on the full model.
+- Last live behavior_check (full model, 2 runs): ~1 FAIL/run. Known: occasional 3-sentence replies, a rare "I'm scared"
+  (narrated feeling), case_02 ramipril not listed on "any regular medicines?" and occasional unlock miss of
+  diabetes_medication / mood_loneliness, "you're right" after a lecture (rare), mini model still adds assistant-style filler.
+- Never verified: German speech with a real microphone (stopword gate is unit-tested only); barge-in with a real voice
+  beyond one mic session; mood speed (0.85-1.15) sounds natural (user said tone was better, speed not judged separately).
+- Open (small): A1 sister missing in "what worries you" (20-word cap on directed replies; 25 gave 3-sentence replies),
+  A3 daughter's age missing, A4 "maybe longer" (case wording), A7 VAD noise (keep VAD_SILENCE_MS >= 400, try VAD_THRESHOLD=0.6),
+  wasted `reveal_fact` calls (`bad_id`, ~0.5 s), mid-reply voice mood lag (reaction lands one reply later, inherent),
+  Γ2/Γ3 disconnect and latency spike unexplained, MAX_OUTPUT_TOKENS must be empty or >= 500, rubric items and critical
+  flags need mentor review, frontend does not use `patient_state` yet (CONTRACT.md updated, additive).
+- Housekeeping: `git stash@{0}` holds only npm package-lock libc noise (safe to drop); /tmp/sess.bak is a stray copy outside the repo.

@@ -1,7 +1,9 @@
 # Standardized Patient Voice Simulator: how the patient works (architecture review brief)
 
 Audience: an AI reviewer (or engineer) who has not seen the code. Everything below is taken from the repository as of
-commit `69aa751` on branch `backend`. File references are relative to the repo root. Where something is measured
+commit `69aa751` on branch `backend`, EXCEPT section 6.4 (mood) and the later changes listed in backend/CLAUDE.md
+(reveal gate, English gate, ledger, voice affect, P6 prompt restructure), which are newer than this snapshot; for the current
+state trust backend/CLAUDE.md. File references are relative to the repo root. Where something is measured
 rather than designed, it says so.
 
 ## 1. What the product is
