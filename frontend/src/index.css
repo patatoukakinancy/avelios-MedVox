@@ -1043,6 +1043,98 @@ button.danger-solid:hover:not(:disabled) {
   text-decoration: none;
 }
 
+.recordings li {
+  flex-wrap: wrap;
+}
+
+.recording-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recording-actions button {
+  min-height: 44px;
+}
+
+.sent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.send-form {
+  width: 100%;
+  align-items: center;
+}
+
+.send-form .muted,
+.send-form .send-error {
+  width: 100%;
+}
+
+.send-form input {
+  flex-basis: 180px;
+}
+
+.send-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+/* Recordings sent to the teacher */
+
+.submissions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.submission-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.badge.status {
+  text-transform: none;
+}
+
+.submissions video {
+  width: 100%;
+  max-height: 360px;
+  border-radius: 10px;
+  background: #131a10;
+}
+
+.submissions audio {
+  width: 100%;
+}
+
+.comment-form {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.comment-form .field {
+  width: 100%;
+}
+
+.teacher-comment {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--brand);
+  border-radius: 0 10px 10px 0;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+
 .recordings a:hover {
   background: var(--accent-hover);
 }
@@ -1077,11 +1169,17 @@ input:disabled {
 
 /* Teacher: create a patient */
 
+.intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
 .create-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
 }
 
 .create-link svg {

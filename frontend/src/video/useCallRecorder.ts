@@ -1,5 +1,6 @@
-// Records a voice consultation in the browser, only between start() and stop(). Nothing is
-// uploaded: each recording stays in memory until the student saves it or leaves the page.
+// Records a voice consultation in the browser, only between start() and stop(). Each recording stays
+// in memory until the student leaves the page. This file uploads nothing: a recording leaves the browser
+// only if the student presses "Send to teacher" afterwards.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { useVoice } from '../session/useVoice'
 import { drawCallFrame, FRAME } from './drawCallFrame'
@@ -8,6 +9,7 @@ export type RecordingKind = 'audio' | 'video'
 
 export interface Recording {
   url: string
+  blob: Blob
   fileName: string
   kind: RecordingKind
   seconds: number
@@ -146,6 +148,7 @@ export function useCallRecorder(voice: ReturnType<typeof useVoice>, patientId: s
           urlsRef.current.push(url)
           const recording: Recording = {
             url,
+            blob,
             fileName: fileName(patientId, nextKind, type, started),
             kind: nextKind,
             seconds: Math.round((performance.now() - startedAt) / 1000),

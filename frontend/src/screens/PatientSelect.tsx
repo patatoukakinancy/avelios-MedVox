@@ -13,9 +13,10 @@ interface Props {
   onModeChange: (mode: SessionMode) => void
   onStart: (patient: PatientSummary) => void
   onCreate: () => void
+  onRecordings: () => void
 }
 
-export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: Props) {
+export function PatientSelect({ role, mode, onModeChange, onStart, onCreate, onRecordings }: Props) {
   const teacher = role === 'teacher'
   // null while loading
   const [patients, setPatients] = useState<PatientSummary[] | null>(null)
@@ -48,14 +49,19 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: P
             ? 'Create virtual patients and try them out yourself.'
             : 'Practise history-taking with a virtual patient.'}
         </p>
-        {teacher && (
-          <button type="button" className="create-link" onClick={onCreate}>
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M8 2.5v11M2.5 8h11" />
-            </svg>
-            Create new patient
+        <div className="intro-actions">
+          {teacher && (
+            <button type="button" className="create-link" onClick={onCreate}>
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M8 2.5v11M2.5 8h11" />
+              </svg>
+              Create new patient
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={onRecordings}>
+            {teacher ? 'Student recordings' : 'My recordings and feedback'}
           </button>
-        )}
+        </div>
       </header>
       <ModePicker mode={mode} onModeChange={onModeChange} />
       {failed && (

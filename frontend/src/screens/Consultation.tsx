@@ -152,7 +152,8 @@ export function Consultation({ patient, mode, onExit, onRestart }: Props) {
             onRestart={onRestart}
           />
           {session.epilogue && <Voicemail epilogue={session.epilogue} name={card.display_name} />}
-          <RecordingList recordings={recorder.recordings} />
+          {/* Only now, so that an upload never runs during the consultation. */}
+          <RecordingList recordings={recorder.recordings} sendAbout={patient.patient_id} />
           <Debrief patientId={patient.patient_id} transcript={session.transcript} />
         </>
       )}
