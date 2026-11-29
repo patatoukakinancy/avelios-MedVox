@@ -119,7 +119,7 @@ NARRATED_FEELING_PATTERNS = [
 META_LINE_PATTERNS = [
     r"\blet'?s (?:just )?(?:keep (?:going|moving)|carry on|move on|get on with|continue|focus|stick to|get back to"
     r"|get to the bottom)\b",
-    r"\b(?:here|ready) to answer\b",
+    r"\b(?:here|ready) to answer\b|\bi'?m just here\b|\bwhatever you ask next\b|\bsticking with me\b",
     r"\bquestions\b",
     r"\bi'?m listening\b",
     r"\bask away\b|\bfire away\b|\bask me anything\b|\bwhatever you want to ask\b",

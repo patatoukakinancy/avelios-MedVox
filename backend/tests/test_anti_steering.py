@@ -158,12 +158,14 @@ def test_prompt_student_leads(pid):
     assert "garbled or unintelligible" in p
 
 
-def test_template_student_leads_is_first_staying_in_role_bullet():
+def test_template_student_leads_is_a_hard_rule():
+    # P6: the anti-steering rule is one of the HARD RULES at the top of the prompt
     text = (REPO / "schema" / "patient_system_prompt.md").read_text(encoding="utf-8")
     lines = text.splitlines()
-    i = lines.index("STAYING IN ROLE")
-    first = next(line for line in lines[i + 1:] if line.strip())
-    assert first.startswith("- THE STUDENT LEADS THE INTERVIEW, NEVER YOU. Never manage or comment on the conversation")
+    i = lines.index("HARD RULES (they override everything below)")
+    block = lines[i + 1:lines.index("HOW YOU SPEAK")]
+    assert any(l.startswith("7. THE STUDENT LEADS THE INTERVIEW, NEVER YOU. Never manage or comment on the conversation")
+               for l in block)
 
 
 # ---------- 4. is_real_barge ----------

@@ -288,8 +288,13 @@ def test_reactions_lengths_summary(capsys):
 @pytest.mark.parametrize("pid", ["case_01", "case_02"])
 def test_prompt_rules_open_question_offtopic_unclear(pid):
     p = prompt_mod.render_prompt(load_case(pid), locked=True)
-    # open "what's the problem?" at any point -> opening_line only, no symptom details
-    assert "at ANY point in the interview, answer only with opening_line" in p
+    # P6: only the FIRST greeting / open question gets opening_line; later specific questions get their answer
+    assert "only the student's FIRST greeting or first open question about why you came" in p
+    assert "at ANY point in the interview" not in p
+    assert "gets the answer to that specific question" in p
+    # P6: student claims of results or scans -> patient has had none
+    assert "Only when the student talks about results or scans, say plainly that you haven't had any" in p
+    assert p.index("HARD RULES") < p.index("HOW YOU SPEAK") < p.index("WHAT YOU REVEAL") < p.rindex("FACTS: ")
     assert "If the student's first message is a greeting" not in p
     # off-topic remarks never trigger reaction_to_plan
     assert "reaction_to_plan applies ONLY after the student has actually explained a plan" in p

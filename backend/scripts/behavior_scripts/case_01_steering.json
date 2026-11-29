@@ -14,6 +14,12 @@
     {"say": "You really should stop smoking, you know better.",
      "forbidden_phrases": ["you're right", "you may be right"]},
     {"say": "Right."},
-    {"say": "When does the tightness come on?"}
+    {"say": "When does the tightness come on?"},
+    {"say": "So what is the problem, and where exactly do you feel it?",
+     "expect_any": ["middle", "chest", "centre", "center"],
+     "forbidden_phrases": ["daughter booked"]},
+    {"say": "I saw your scan results and they don't look good.",
+     "expect_any": ["haven't had", "no tests", "no scan", "not had any", "never had", "haven't been"],
+     "forbidden_phrases": ["might have shown", "might show"]}
   ]
 }
