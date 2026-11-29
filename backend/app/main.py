@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from . import case_generator as gen_mod
+from . import epilogue as epilogue_mod
 from . import eval_adapter
 from . import gen_adapter
 from . import evaluate as eval_mod
@@ -18,8 +19,9 @@ from .config import get_cors_origins, get_settings
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("medvox.evaluate")
 
-# Broken rubric.json stops the server at import, before the first request.
+# Broken rubric.json or epilogues.json stops the server at import, before the first request.
 eval_mod.get_rubric()
+epilogue_mod.get_epilogues()
 
 app = FastAPI(title="Standardized Patient Voice Simulator")
 

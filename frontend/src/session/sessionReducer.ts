@@ -1,4 +1,4 @@
-import type { PublicCard, Role, SessionMode } from '../protocol'
+import type { Epilogue, PublicCard, Role, SessionMode } from '../protocol'
 import type { SessionEvent } from './transport'
 
 export interface TranscriptItem {
@@ -23,6 +23,8 @@ export interface SessionState {
   responseTimes: number[]
   error: string | null
   endedReason: string | null
+  // The patient's voicemail, if the server sent one at the end.
+  epilogue: Epilogue | null
 }
 
 export type SessionAction =
@@ -43,6 +45,7 @@ export const initialState: SessionState = {
   responseTimes: [],
   error: null,
   endedReason: null,
+  epilogue: null,
 }
 
 const ERROR_TEXT: Record<string, string> = {
@@ -133,6 +136,8 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     }
     case 'speech.started':
       return { ...state, transcript: holdPlace(state.transcript, action.at) }
+    case 'epilogue':
+      return { ...state, epilogue: action }
     case 'session.ended':
       return {
         ...state,

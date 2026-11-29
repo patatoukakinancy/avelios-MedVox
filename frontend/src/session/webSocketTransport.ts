@@ -3,9 +3,10 @@ import { parseServerMessage } from './parseServerMessage'
 import type { OpenTransport } from './transport'
 
 // The backend may try up to three upstream setups before session.ready,
-// and may take about 5 s to close upstream before session.ended.
+// and may take about 5 s to close upstream before session.ended. Before that message it may
+// also send the voicemail, with about 1 MB of audio.
 const READY_TIMEOUT_MS = 30_000
-const END_TIMEOUT_MS = 8_000
+const END_TIMEOUT_MS = 20_000
 
 function sessionUrl(patientId: string, mode: SessionMode) {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'

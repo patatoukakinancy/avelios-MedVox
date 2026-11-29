@@ -39,6 +39,17 @@ export interface Evaluation {
   items: EvaluationItem[]
 }
 
+// A voicemail from the patient, sent only after the consultation, just before session.ended.
+export interface Epilogue {
+  type: 'epilogue'
+  outcome: 'missed' | 'caught'
+  text: string
+  takeaway: string
+  // The whole audio file, base64. null: only the text is shown.
+  audio: string | null
+  audio_mime: 'audio/mpeg' | 'audio/wav'
+}
+
 export type ClientMessage =
   | { type: 'audio.append'; audio: string }
   | { type: 'text.send'; text: string }
@@ -59,6 +70,7 @@ export type ServerMessage =
       vad_silence_ms: number | null
     }
   | { type: 'error'; code: string; message: string }
+  | Epilogue
   | {
       type: 'session.ended'
       reason: 'client' | 'timeout' | 'idle' | 'budget' | 'error'

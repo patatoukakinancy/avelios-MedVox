@@ -1,4 +1,5 @@
 import type { ServerMessage } from '../protocol'
+import { EPILOGUE_MIN_TURNS, MOCK_EPILOGUE } from './mockEpilogue'
 import { openMockVoiceTransport } from './mockVoice'
 import type { OpenTransport } from './transport'
 
@@ -45,6 +46,7 @@ export const openMockTransport: OpenTransport = (patient, mode, onMessage) => {
       if (message.type === 'session.end') {
         ended = true
         clearTimers()
+        if (turns >= EPILOGUE_MIN_TURNS) emit(MOCK_EPILOGUE, 0)
         emit({ type: 'session.ended', reason: 'client', turns, usage: {} }, 0)
       }
     },

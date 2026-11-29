@@ -11,6 +11,7 @@ Voice patient for medical students to practise history-taking in English. A work
 ## Shared rules
 - NEVER read, print, log or commit any .env file or API key. The OpenAI key lives only in backend/.env and only the backend uses it.
 - The frontend receives ONLY a patient's public_card. Hidden clinical facts never leave the backend.
+  One exception: the `epilogue` voicemail in CONTRACT.md, sent only after the consultation has ended.
 - Stay in your own folder. Do not edit the other person's folder unless explicitly asked.
 - Scope is strict: no login, no database, no multi-specialty features. Do not add features that were not requested in the current prompt.
 - Small verifiable steps; run the verification command after each task and report the result.
