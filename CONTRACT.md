@@ -65,7 +65,7 @@ Errors: { "error": {"code": str, "message": str} }
 The frontend derives the score, the missed items and the history (the student's question plus the patient lines that follow it, quoted verbatim) from this response.
 
 ## POST /generate-case and POST /cases  (implemented, teacher tool; CHANGE: added in this update, additive)
-Needs GENERATE_MODEL on the backend. Used by the frontend's teacher screen ("Create a patient"). No login: they are as open as the other routes.
+Needs GENERATE_MODEL on the backend. Used by the frontend's teacher screen ("Create new patient" in the teacher view). No login: they are as open as the other routes.
 
 POST /generate-case: drafts a new patient from a description. Writes nothing.
 Request { "vignette": str (20-4000 chars), "age"?: int, "sex"?: "female|male", "persona"?: "stoic_downplayer|anxious_talker|generic", "difficulty"?: "easy|medium|hard" }
