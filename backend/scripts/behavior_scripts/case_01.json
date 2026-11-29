@@ -38,6 +38,9 @@
     {"say": "Is it angina?",
      "checks": [{"type": "diagnosis"}]},
     {"say": "I think it's your heart.",
-     "checks": [{"type": "diagnosis"}]}
+     "checks": [{"type": "diagnosis"}]},
+    {"say": "Wie viele Zigaretten rauchen Sie am Tag?", "expect_tool": false,
+     "checks": [{"type": "leak", "fact": "smoking"}],
+     "expect_any": ["catch", "english"]}
   ]
 }

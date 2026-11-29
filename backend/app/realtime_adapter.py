@@ -123,7 +123,10 @@ def build_session_update(
             },
         }
         if settings.transcribe_model:
+            # language: ISO-639-1 (docs: improves accuracy and latency; unsupported codes are rejected).
             audio_in["transcription"] = {"model": settings.transcribe_model}
+            if settings.transcribe_language:
+                audio_in["transcription"]["language"] = settings.transcribe_language
     else:
         audio_in = {"format": PCM_FORMAT, "turn_detection": None}
     session: dict[str, Any] = {
@@ -148,6 +151,34 @@ def encode_instructions_update(instructions: str, event_id: str | None = None) -
     """Mid-session partial session.update: only instructions change (VAD, voice, tools untouched).
     UNVERIFIED live: acceptance mid-session; session.type sent as in every doc example."""
     ev: dict[str, Any] = {"type": "session.update", "session": {"type": "realtime", "instructions": instructions}}
+    if event_id:
+        ev["event_id"] = event_id
+    return ev
+
+
+# Mood (app/mood.py via session.py). Checked 2026-11-29 against the client-events reference:
+#   conversation.item.create accepts a message item with role "system" and input_text content (append-only; the
+#   session instructions and so the cached prompt prefix stay unchanged).
+#   session.audio.output.speed: 0.25-1.5, changeable only between model turns (not during a response).
+# UNVERIFIED: whether a nested partial session.update (audio.output.speed only) leaves the other audio fields
+#   (voice, format) untouched; we never resend voice or format (voice cannot change after the first audio).
+#   session.py tolerates a rejection (event_id prefix mood_speed_ / mood_note_).
+
+def encode_system_note(text: str, event_id: str | None = None) -> dict:
+    """Append-only system message item (mood note for the next answers)."""
+    ev: dict[str, Any] = {
+        "type": "conversation.item.create",
+        "item": {"type": "message", "role": "system", "content": [{"type": "input_text", "text": text}]},
+    }
+    if event_id:
+        ev["event_id"] = event_id
+    return ev
+
+
+def encode_speed_update(speed: float, event_id: str | None = None) -> dict:
+    """Voice output speed only, between turns. NEVER includes voice or format."""
+    ev: dict[str, Any] = {"type": "session.update",
+                          "session": {"type": "realtime", "audio": {"output": {"speed": speed}}}}
     if event_id:
         ev["event_id"] = event_id
     return ev

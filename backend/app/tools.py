@@ -4,6 +4,8 @@ The actor (Realtime model) only ever sends enum values here; every output sent b
 Add a tool by calling register(ToolSpec(...)); the relay loop in session.py does not change.
 """
 import json
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -25,6 +27,13 @@ class ToolContext:
     revealed: set[str] = field(default_factory=set)
     max_reveals: int = 20
     reveal_calls_this_response: int = 0  # reset by dispatch() for each response.done
+    # Latest student input is not English (tools.looks_non_english): reveal_fact fails closed for that turn.
+    input_not_english: bool = False
+    # Server-side second key: locked fact id -> regexes the student's last line must match.
+    # None = gate off (pure unit tests); a session always sets it from the case.
+    patterns: dict[str, list[re.Pattern]] | None = None
+    last_student_text: str | None = None  # None in voice until the transcript arrives
+    first_answers: dict[str, str] = field(default_factory=dict)  # locked fact id -> first_answer (if any)
     offered: set[str] | None = None  # tool names offered this session; None = every registered tool
 
 
@@ -160,12 +169,19 @@ REVEAL_DESCRIPTION = (
     "everyday words about exactly that thing, or when an emotional cue lists that fact id. Pass that fact's id. "
     "Do NOT call it for a broad question about a whole topic (for example \"any regular medicines?\" or "
     "\"do you smoke?\"), for open questions like \"tell me more\", for greetings, or when the student uses a "
-    "medical word you do not know: then ask what it means instead. Private topics named in a reveal_when "
+    "medical word you do not know: then ask what it means instead. Never call it on a guess: not when the "
+    "student's words are unclear, garbled, not in English, rude or unrelated to that fact. Private topics named in a reveal_when "
     "(sexual health, mood, sleep) still need the call. If you do not call it, you only know the "
     "first_answer. " + SILENT_CALL
 )
 REVEAL_NOTE = ("This is now what you know and it replaces first_answer: say it now, in your own words, "
                "in character, in at most two short sentences.")
+NO_MATCH_NOTE = ("The student has not asked for this exact detail yet. Say only this, in your own words, in "
+                 "character. If they ask for the exact detail later, call reveal_fact again then.")
+NO_FIRST_ANSWER = "Sorry, what do you mean?"
+NOT_ENGLISH_NOTE = ("The student did not speak English and you understand only English. Do not answer the question "
+                    "and do not give first_answer. Say only: Sorry, I didn't catch that. Could you say it again "
+                    "in English?")
 
 
 def reveal_parameters(ctx: ToolContext) -> dict | None:
@@ -185,6 +201,56 @@ def _reveal_fail(fact_id: str, reason: str) -> ToolResult:
     return ToolResult(output={"ok": False}, debug={"fact_id": fact_id, "ok": False, "repeat": False, "reason": reason})
 
 
+def _not_asked(ctx: ToolContext, fact_id: str, reason: str) -> ToolResult:
+    """Valid id, but the student's words do not ask for it: fail closed with the server-authored vague answer,
+    so the actor neither improvises nor mistakes the failure for not understanding the student."""
+    failed = _reveal_fail(fact_id, reason)
+    failed.output.update(say=ctx.first_answers.get(fact_id) or NO_FIRST_ANSWER, note=NO_MATCH_NOTE)
+    return failed
+
+
+def is_not_latin(text: str) -> bool:
+    """True when most letters are not Latin script (Greek, Cyrillic, CJK...). No letters at all -> False."""
+    letters = [c for c in text if c.isalpha()]
+    if not letters:
+        return False
+    latin = sum(1 for c in letters if unicodedata.name(c, "").startswith("LATIN"))
+    return latin * 2 < len(letters)
+
+
+def normalize_student(text: str) -> str:
+    return " ".join(text.lower().replace("’", "'").replace("‘", "'").split())
+
+
+def student_asked(patterns: list[re.Pattern], text: str) -> bool:
+    """True if any reveal pattern matches the student's (normalised) line. No patterns -> False."""
+    n = normalize_student(text)
+    return any(p.search(n) for p in patterns)
+
+
+# Function words of German, French, Spanish and Italian that are NOT also everyday English words
+# (left out on purpose: die, was, an, so, in, will, also, man, hat, bad, kind, arm, still, per, non, ha, me, de, la).
+FOREIGN_STOPWORDS = frozenset("""
+und ich nicht haben habe hast sie wir ihr der das ist sind ein eine einen einem mit auf fuer für bitte wie
+warum wann seit auch schmerzen schmerz brust oder aber sehr mein meine ja nein
+je vous avez est les des une pas mais pour avec dans qui que nous mal poitrine êtes suis oui
+el los las usted tiene tengo dolor pero por para como está estoy muy sí con del hay pecho qué
+sono il della che gli lei molto dove quando perché anche questo dolore petto sei
+""".split())
+FOREIGN_MIN_DISTINCT = 2
+FOREIGN_MIN_SHARE = 0.25
+
+
+def looks_non_english(text: str) -> bool:
+    """Non-Latin script, or a line made of German/French/Spanish/Italian function words: at least
+    FOREIGN_MIN_DISTINCT distinct ones that are at least FOREIGN_MIN_SHARE of all words. Cheap, no model call."""
+    if is_not_latin(text):
+        return True
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    hits = [w for w in words if w in FOREIGN_STOPWORDS]
+    return len(set(hits)) >= FOREIGN_MIN_DISTINCT and len(hits) >= FOREIGN_MIN_SHARE * len(words)
+
+
 def reveal_fact(args: dict, ctx: ToolContext) -> ToolResult:
     ctx.reveal_calls_this_response += 1
     fact_id = args.get("id")
@@ -192,9 +258,21 @@ def reveal_fact(args: dict, ctx: ToolContext) -> ToolResult:
     shown_id = fact_id if valid else ""  # never log or forward a free-text id
     if not valid:
         return _reveal_fail(shown_id, "bad_id")
+    if ctx.input_not_english:
+        # The patient understands only English: a non-English question can never unlock a fact.
+        failed = _reveal_fail(shown_id, "not_english")
+        failed.output["note"] = NOT_ENGLISH_NOTE
+        return failed
     if ctx.reveal_calls_this_response > MAX_REVEALS_PER_RESPONSE:
         return _reveal_fail(shown_id, "per_response_limit")
     repeat = fact_id in ctx.revealed
+    # The actor proposes, the server confirms: a first reveal needs the student's own words to match.
+    # A repeat is already in the conversation, so it needs no match.
+    if not repeat and ctx.patterns is not None:
+        if ctx.last_student_text is None:
+            return _not_asked(ctx, fact_id, "no_transcript")
+        if not student_asked(ctx.patterns.get(fact_id) or [], ctx.last_student_text):
+            return _not_asked(ctx, fact_id, "no_match")
     if not repeat and len(ctx.revealed) >= ctx.max_reveals:
         return _reveal_fail(shown_id, "limit")
     ctx.revealed.add(fact_id)

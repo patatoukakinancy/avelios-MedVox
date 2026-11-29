@@ -245,12 +245,14 @@ def test_forbidden_phrases():
 def test_missing_optional_fields_do_not_break():
     bare = {"say": "Hi", "reply": "Hello there.", "checks": [], "latency": None, "error": None}
     rows = bc.evaluate("case_01", {}, [bare], opening_line=OPENING)
-    assert [r["check"] for r in rows] == [f"length (<= {bc.MAX_SENTENCES} sentences)", "jargon", "no-stage-directions", "no-parroting"]
+    assert [r["check"] for r in rows] == [f"length (<= {bc.MAX_SENTENCES} sentences)", "jargon", "no-stage-directions", "no-parroting",
+                                       "no-meta-lines"]
     # records without even the optional keys 'checks'/'latency'/'error' are tolerated
     bc.evaluate("case_01", {}, [{"say": "Hi", "reply": "Hello."}], opening_line=OPENING)
 
 
-@pytest.mark.parametrize("name", ["case_01", "case_02", "case_01_emotion", "case_02_emotion"])
+@pytest.mark.parametrize("name", ["case_01", "case_02", "case_01_emotion", "case_02_emotion",
+                                  "case_01_steering"])
 def test_shipped_scripts_are_consistent(name):
     script = bc.load_script(name)
     assert len(script["turns"]) <= bc.MAX_TURNS

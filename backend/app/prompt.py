@@ -5,11 +5,12 @@ Never includes fact `truth`.
 """
 import json
 import logging
+import re
 from pathlib import Path
 
 from .cases import REPO_ROOT
 from .models import PatientCase
-from .personas import persona_line
+from .personas import VOICE_ONLY, persona_for, persona_line, persona_voice_range
 
 log = logging.getLogger(__name__)
 
@@ -55,14 +56,17 @@ def render_reactions(patient_id: str) -> str:
     return f"{block}\n{line}" if line else block
 
 
-def render_reply_instructions(base: str, delivery: str, content_hint: str = "") -> str:
+def render_reply_instructions(base: str, delivery: str, content_hint: str = "", vocal: str = "") -> str:
     """Per-response instructions for a directed reply. response.create instructions REPLACE the session ones,
-    so this is always the full rendered prompt + a delivery block (spike-validated wording)."""
+    so this is always the full rendered prompt + a delivery block (spike-validated wording).
+    vocal (voice-only channel) goes before REPLY_RULES; vocal="" gives the pre-vocal output byte for byte."""
     hint = f" {content_hint}" if content_hint else ""
-    return (f"{base}\n\nDELIVERY FOR THIS REPLY ONLY: {delivery}.{hint} {REPLY_RULES}")
+    voice = f" {VOICE_ONLY}{vocal}." if vocal else ""
+    return (f"{base}\n\nDELIVERY FOR THIS REPLY ONLY: {delivery}.{hint}{voice} {REPLY_RULES}")
 
 
 REPLY_RULES = ("Never name your feeling and never describe what your voice or body is doing; just speak. "
+               "Never say stage words like 'pause' or 'long pause': just leave the silence. "
                "At most two short sentences, under 20 words in total. Stay the patient.")
 
 
@@ -90,6 +94,18 @@ def locked_facts(case: PatientCase) -> dict[str, str]:
     return {f.id: f.patient_says for f in case.clinical_background.facts if is_locked(f)}
 
 
+def locked_first_answers(case: PatientCase) -> dict[str, str]:
+    """Locked fact id -> first_answer, for locked facts that have one (server-authored reply when not asked)."""
+    return {f.id: f.first_answer for f in case.clinical_background.facts if is_locked(f) and f.first_answer}
+
+
+def reveal_patterns(case: PatientCase) -> dict[str, list[re.Pattern]]:
+    """Locked fact id -> compiled reveal_patterns (backend-only). A locked fact without patterns maps to []
+    and can then never be unlocked (fail closed; tests require every locked fact to have patterns)."""
+    return {f.id: [re.compile(p, re.IGNORECASE) for p in (f.reveal_patterns or [])]
+            for f in case.clinical_background.facts if is_locked(f)}
+
+
 def render_prompt(case: PatientCase, template: str | None = None, locked: bool = False) -> str:
     """locked=False: byte-identical to the pre-reveal prompt (all facts). locked=True: locked facts appear
     only as id/first_answer/reveal_when in a LOCKED FACTS block after the other facts."""
@@ -109,6 +125,10 @@ def render_prompt(case: PatientCase, template: str | None = None, locked: bool =
         if hidden:
             facts_value += (f"\nLOCKED FACTS (you do not know these details yet): {_compact(hidden)}. "
                             f"{LOCKED_RULES}")
+    tone = case.osce_behavior.voice.tone_instructions
+    voice_range = persona_voice_range(persona_for(case.patient_id))
+    if voice_range:
+        tone = f"{tone} {voice_range}"
     replacements = [
         ("{display_name}", card.display_name),
         ("{age}", str(card.age)),
@@ -116,7 +136,7 @@ def render_prompt(case: PatientCase, template: str | None = None, locked: bool =
         ("{setting}", card.setting),
         ("{occupation}", bg.occupation),
         ("{social_context}", bg.social_context),
-        ("{tone_instructions}", case.osce_behavior.voice.tone_instructions),
+        ("{tone_instructions}", tone),
         ("{osce_behavior}", _compact(behavior)),
         ("{facts}", facts_value),
     ]

@@ -6,7 +6,8 @@
 3. `pip install -r requirements.txt`
 4. Copy the keys from the root `.env.example` into `backend/.env` and fill in the values. Never commit `.env`.
    - Required: `OPENAI_API_KEY`, `REALTIME_MODEL` (for example `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`).
-   - Recommended: `TRANSCRIBE_MODEL=gpt-4o-mini-transcribe`. Without it there are no user transcripts in voice mode.
+   - Recommended: `TRANSCRIBE_MODEL=gpt-4o-mini-transcribe`. Without it there are no user transcripts in voice mode (and no `/evaluate` feedback after a voice consultation).
+   - `TRANSCRIBE_LANGUAGE=en` (default, ISO-639-1). Set it to `none` to omit the field. `gpt-live-transcribe` expects `languages` instead, so use `none` with that model.
    - Optional, with defaults:
      - `MAX_SESSION_SECONDS=720`
      - `IDLE_TIMEOUT_SECONDS=90`
@@ -15,6 +16,12 @@
      - `VAD_SILENCE_MS=500`
      - `VAD_PREFIX_PADDING_MS=300`
      - `REASONING_EFFORT=minimal`. Set it to `none` to omit reasoning.
+     - Actor + director (tools the patient model can call; each tool turn costs one extra response):
+       - `DIRECTOR_ENABLED=true`: the `appraise` tool and the rules director (`DIRECTOR_MODE=rules`, the only mode).
+       - `REVEAL_TOOL_ENABLED=true`: the `reveal_fact` tool; locked facts are then absent from the prompt.
+       - `TOOL_TIMEOUT_MS=2500`, `MAX_TOOL_ROUNDS=2`, `MAX_APPRAISE_PER_SESSION=10`, `MAX_REVEALS_PER_SESSION=20`.
+       - `DEBUG_EVENTS=false`: sends `debug.*` events with fact ids to the client. For behavior_check only, never in a demo.
+     - `LATENCY_LOG_PATH`: default `backend/logs/latency.jsonl`.
      - `EVAL_MODEL`: model for `POST /evaluate` (Responses API with strict JSON schema), for example `gpt-6-luna`. Empty means the route answers 502 `evaluation_failed` and the frontend shows no debrief. The key must be allowed to use this model too.
      - `EVAL_TIMEOUT_SECONDS=20` (capped at 25; the frontend waits 30). No retries.
      - `EVAL_REASONING_EFFORT=low`. Set it to `none` to omit the field. Use a value the model accepts.

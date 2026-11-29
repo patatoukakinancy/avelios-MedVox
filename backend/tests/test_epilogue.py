@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import logging
+import re
 import sys
 import wave
 from array import array
@@ -13,7 +14,8 @@ from app import epilogue as ep
 from app import main
 from app.cases import list_patient_ids, load_case
 from app.config import BACKEND_DIR, Settings
-from app.prompt import locked_facts
+from app.prompt import locked_facts, reveal_patterns
+from app.tools import student_asked
 from tests.jargon import DIAGNOSTIC_JARGON
 from tests.test_reveal import reveal_resp
 from tests.test_tool_turns import (AUDIO_100MS, URL_TEXT, Fake, end, harness, recv_until,  # noqa: F401
@@ -54,6 +56,29 @@ def test_heard_if_words_belong_to_their_fact_only(pid):
                     assert word not in fact.patient_says.lower(), (entry.fact_id, fact.id, word)
         said = next(f.patient_says for f in case.clinical_background.facts if f.id == entry.fact_id)
         assert ep.came_out(entry, set(), [said]), entry.fact_id
+
+
+def try_asking(pid, fact_id):
+    """The example question the voicemail teaches for this fact."""
+    entry = next(e for e in PATIENTS[pid].missed if e.fact_id == fact_id)
+    return re.search(r"Try asking: '(.+)'$", entry.takeaway).group(1)
+
+
+TARGETS = [(pid, e.fact_id) for pid, p in PATIENTS.items() for e in p.missed]
+
+
+@pytest.mark.parametrize("pid,fact_id", TARGETS)
+def test_try_asking_passes_the_reveal_gate(pid, fact_id):
+    """Never teach a question the backend itself would refuse to unlock the fact for."""
+    assert student_asked(reveal_patterns(load_case(pid))[fact_id], try_asking(pid, fact_id))
+
+
+@pytest.mark.parametrize("pid,fact_id", TARGETS)
+def test_broad_demo_questions_do_not_pass_the_gate(pid, fact_id):
+    patterns = reveal_patterns(load_case(pid))[fact_id]
+    for question in ("Hi, I'm a medical student. What brings you in today?", "Do you take any medicines?",
+                     "Do you have any allergies?", "Any past medical problems?"):
+        assert not student_asked(patterns, question), question
 
 
 def test_patient_words_have_no_diagnostic_jargon():
@@ -113,13 +138,13 @@ def test_build_unknown_patient():
 
 # ---------- relay (fake upstream) ----------
 
-def consult(harness, plan=(), turns=3, url=URL_TEXT, reject=None, **settings):
-    """All messages of a session: `turns` typed questions, then session.end."""
+def consult(harness, plan=(), turns=3, url=URL_TEXT, reject=None, first="Tell me more.", **settings):
+    """All messages of a session: `turns` typed questions (the first one is `first`), then session.end."""
     setup(harness, Fake(list(plan), reject=reject), **settings)
     with TestClient(main.app).websocket_connect(url) as ws:
         msgs = [ws.receive_json()]
-        for _ in range(turns):
-            msgs += text_turn(ws, "Tell me more.")
+        for i in range(turns):
+            msgs += text_turn(ws, first if i == 0 else "Tell me more.")
         assert not [m for m in msgs if m["type"] == "epilogue"]  # never while the consultation runs
         msgs += end(ws)
     return msgs
@@ -143,8 +168,15 @@ def test_sent_once_just_before_session_ended(harness, caplog):
 
 
 def test_caught_after_reveals(harness):
-    [message] = epilogues(consult(harness, [reveal_resp("sildenafil", "statin")]))
+    both = f"{try_asking('case_01', 'sildenafil')} {try_asking('case_01', 'statin')}"
+    [message] = epilogues(consult(harness, [reveal_resp("sildenafil", "statin")], first=both))
     assert message["outcome"] == "caught" and message["text"] == PATIENTS["case_01"].caught.text
+
+
+def test_a_reveal_refused_by_the_gate_does_not_count(harness):
+    msgs = consult(harness, [reveal_resp("sildenafil")], first="Do you take any medicines?")
+    [message] = epilogues(msgs)
+    assert message["text"] == PATIENTS["case_01"].missed[0].text
 
 
 def test_fact_said_without_a_tool_call_counts(harness):
@@ -161,14 +193,16 @@ def test_a_reveal_whose_answer_was_never_spoken_does_not_count(harness):
     setup(harness, Fake([reveal_resp("sildenafil"), silent]))
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        for _ in range(3):
+        text_turn(ws, try_asking("case_01", "sildenafil"))  # the gate accepts: only the missing reply is tested
+        for _ in range(2):
             text_turn(ws, "Tell me more.")
         [message] = epilogues(end(ws))
     assert message["text"] == PATIENTS["case_01"].missed[0].text
 
 
 def test_case_02_gets_its_own_message(harness):
-    msgs = consult(harness, [reveal_resp("naproxen")], url="/ws/session?patient_id=case_02&mode=text")
+    msgs = consult(harness, [reveal_resp("naproxen")], url="/ws/session?patient_id=case_02&mode=text",
+                   first=try_asking("case_02", "naproxen"))
     [message] = epilogues(msgs)
     assert message["text"] == PATIENTS["case_02"].missed[1].text
 

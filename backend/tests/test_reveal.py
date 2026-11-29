@@ -297,8 +297,8 @@ def test_session_reveal_cap(harness):
           max_reveals_per_session=1)
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        text_turn(ws)
-        text_turn(ws)
+        text_turn(ws, "What is your blood pressure tablet called?")
+        text_turn(ws, "How many a day do you smoke?")
         end(ws)
     assert [o["ok"] for o in outputs(harness)] == [True, False]
 
@@ -309,7 +309,7 @@ def test_appraise_and_reveal_one_followup_with_delivery(harness):
     setup(harness, Fake([both]))
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        msgs = text_turn(ws, "Smoking like that will kill you within a month.")
+        msgs = text_turn(ws, "Smoking fifteen a day like that will kill you within a month.")
         end(ws)
     outs = outputs(harness)
     assert [o["call_id"] for o in outs] == ["call_a", "call_b"]
@@ -326,7 +326,7 @@ def test_four_reveals_in_one_response(harness):
     setup(harness, Fake([reveal_resp("bp_medication", "statin", "ibuprofen", "alcohol")]))
     with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
         ws.receive_json()
-        text_turn(ws)
+        text_turn(ws, "What is the tablet called, any cholesterol pills or painkillers, and how much do you drink?")
         end(ws)
     assert [o["ok"] for o in outputs(harness)] == [True, True, True, False]
     assert len(sent(harness, "response.create")) == 2
@@ -393,3 +393,41 @@ def test_p1_p3_p4_wording():
     assert T.REVEAL_NOTE.startswith("This is now what you know and it replaces first_answer")
     for pid in ("case_01", "case_02"):  # P1 only touches the locked prompt
         assert "first_answer is your complete answer" not in render_prompt(load_case(pid))
+
+
+# ---------- non-English input never unlocks (R4) ----------
+
+@pytest.mark.parametrize("text,expected", [
+    ("Καπνίζετε;", True),
+    ("Σουρελαβελιάρα τι κάνεις ρε κωλόγρια;", True),
+    ("Вы курите?", True),
+    ("你抽烟吗", True),
+    ("Have you ever smoked?", False),
+    ("Do you take naïve café crème?", False),   # accented Latin is still Latin
+    ("Do you smoke? Καπνίζετε", False),          # mostly Latin
+    ("???", False),
+    ("", False),
+])
+def test_is_not_latin(text, expected):
+    assert T.is_not_latin(text) is expected
+
+
+def test_reveal_fails_closed_for_non_latin_input():
+    c = ctx(input_not_english=True)
+    [r] = one(c, call("smoking"))
+    assert r.output == {"ok": False, "note": T.NOT_ENGLISH_NOTE}
+    assert "first_answer" in T.NOT_ENGLISH_NOTE and LOCKED["smoking"] not in json.dumps(r.output)
+    assert r.debug == {"fact_id": "smoking", "ok": False, "repeat": False, "reason": "not_english"}
+    assert c.revealed == set()
+
+
+def test_session_greek_text_cannot_unlock_then_english_can(harness):
+    setup(harness, Fake([reveal_resp("bp_medication"), "text", reveal_resp("bp_medication"), "text"]))
+    with TestClient(main.app).websocket_connect(URL_TEXT) as ws:
+        ws.receive_json()
+        text_turn(ws, "Τι φάρμακα παίρνετε για την πίεση;")
+        text_turn(ws, "What is your blood pressure tablet called?")
+        end(ws)
+    first, second = outputs(harness)
+    assert first == {"ok": False, "note": T.NOT_ENGLISH_NOTE, "call_id": "call_0"}
+    assert second["ok"] is True and second["say"] == SAY_BP

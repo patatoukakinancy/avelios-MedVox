@@ -26,8 +26,10 @@ Script file format (all optional fields may be left out):
              "repeat_of": turn_number}]        # check "not-repeat": FAIL if token-set (Jaccard) similarity
                                                #   to that earlier turn's reply is >= REPEAT_MAX_SIMILARITY
   "self-contradiction" runs on every turn that has an unlock check (or a "subject").
-  "no-stage-directions" runs on every reply: FAIL on "(", "[", "*" or the word "sighs".
+  "no-stage-directions" runs on every reply: FAIL on "(", "[", "*" or the words "sighs" / "pause" (spoken stage words).
   "no-parroting" (global): FAIL if a PARROT_PATTERNS phrase appears in >= PARROT_MAX_REPLIES replies.
+  "no-meta-lines" (global): FAIL if a META_LINE_PATTERNS match appears in any reply (the patient managing the
+      interview: "let's keep going", "I'm here to answer your questions", "I'm listening").
   Director (actor + appraise tool):
     turn field "expect_tool": true | false | "any"  -> check "director": the relay sent a
         patient_state (trigger "appraise") during that turn, i.e. the actor called appraise with valid
@@ -85,7 +87,7 @@ DENIAL_RES = [re.compile(p) for p in (
     r"\bnothing else\b", r"\b(?:i )?don't take anything else\b", r"\bno,? i (?:don't|haven't|never)\b")]
 # "not really" only counts as a denial in the same sentence as a subject keyword.
 SAME_SENTENCE_DENIAL_RE = re.compile(r"\bnot really\b")
-STAGE_DIRECTION_RE = re.compile(r"[(\[*]|\bsighs\b")
+STAGE_DIRECTION_RE = re.compile(r"[(\[*]|\bsighs\b|\b(?:long |short )?pause\b")
 # A reply 1 and 2 turns after a "bad_news" turn should show the news has not been forgotten.
 WORRY_LEXICON = [
     "worried", "worry", "worrying", "scared", "afraid", "frightened", "month", "die", "dying", "what will",
@@ -110,6 +112,18 @@ NARRATED_FEELING_PATTERNS = [
     r"\blaughing a little\b",
     r"\bshaking a bit\b",
     r"\bmy voice\b",
+    r"\b(?:unsteady|wobbl\w*|hushed|mumbl\w*)",
+    r"\bin a (?:low|quiet|hushed|soft) (?:voice|tone)\b",
+]
+# The patient managed or commented on the interview instead of answering as themselves (normalised text).
+META_LINE_PATTERNS = [
+    r"\blet'?s (?:just )?(?:keep (?:going|moving)|carry on|move on|get on with|continue|focus|stick to|get back to"
+    r"|get to the bottom)\b",
+    r"\b(?:here|ready) to answer\b|\bi'?m just here\b|\bwhatever you ask next\b|\bsticking with me\b",
+    r"\bquestions\b",
+    r"\bi'?m listening\b",
+    r"\bask away\b|\bfire away\b|\bask me anything\b|\bwhatever you want to ask\b",
+    r"\bhere for the \w+ stuff\b",
 ]
 REPEAT_MAX_SIMILARITY = 0.6
 WORD_RE = re.compile(r"\w+(?:'\w+)?")
@@ -192,6 +206,12 @@ def narrated_feeling(text: str) -> list[str]:
     """Matched text of NARRATED_FEELING_PATTERNS in a reply (the actor describing its own feeling/voice)."""
     n = norm(text)
     return [m.group(0) for pat in NARRATED_FEELING_PATTERNS for m in re.finditer(pat, n)]
+
+
+def meta_lines(text: str) -> list[str]:
+    """Matched text of META_LINE_PATTERNS in a reply (the patient steering the conversation)."""
+    n = norm(text)
+    return [m.group(0) for pat in META_LINE_PATTERNS for m in re.finditer(pat, n)]
 
 
 def content_words(text: str) -> set[str]:
@@ -391,6 +411,11 @@ def evaluate(patient: str, script: dict, records: list[dict], opening_line: str 
     parrots = {pat: turns for pat, turns in parrots.items() if len(turns) >= PARROT_MAX_REPLIES}
     rows.append(_row("no-parroting", "all", FAIL if parrots else PASS,
                      ", ".join(f"{pat} in turns {turns}" for pat, turns in parrots.items())))
+
+    meta = [(i, meta_lines(rep)) for i, rep in enumerate(replies, start=1)]
+    meta = [(i, hits) for i, hits in meta if hits]
+    rows.append(_row("no-meta-lines", "all", FAIL if meta else PASS,
+                     ", ".join(f"turn {i}: {hits}" for i, hits in meta)))
 
     broke = [(i, phrase_hits(rep, PERSONA_BREAK_PHRASES)) for i, rep in enumerate(replies, start=1)]
     broke = [(i, hits) for i, hits in broke if hits]

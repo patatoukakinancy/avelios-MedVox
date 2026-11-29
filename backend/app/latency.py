@@ -21,6 +21,7 @@ class LatencyTracker:
         self._tool_calls = 0  # function calls answered in this turn (tool responses are not spoken turns)
         self._tool_ms: int | None = None
         self._preamble = False  # the actor spoke before a tool call in this turn (ttft/ttfa then time the preamble)
+        self._transcript_lag: int | None = None  # voice: audio committed -> student transcript completed
 
     @property
     def active(self) -> bool:
@@ -41,6 +42,12 @@ class LatencyTracker:
         self._tool_calls = 0
         self._tool_ms = None
         self._preamble = False
+        self._transcript_lag = None
+
+    def mark_transcript_lag(self, ms: int) -> None:
+        """Only while the turn is open; a transcript that arrives after the reply is logged by the session."""
+        if self._active:
+            self._transcript_lag = max(0, ms)
 
     def mark_preamble(self) -> None:
         if self._active:
@@ -62,6 +69,8 @@ class LatencyTracker:
             record["tool_ms"] = self._tool_ms
         if self._preamble:
             record["preamble"] = True
+        if self._transcript_lag is not None:
+            record["transcript_lag_ms"] = self._transcript_lag
         return record
 
     def bind(self, response_id: str | None) -> None:
@@ -127,5 +136,7 @@ def append_jsonl(path: Path, session_id: str, record: dict) -> None:
         line["tool_ms"] = record.get("tool_ms")
     if record.get("preamble"):
         line["preamble"] = True
+    if record.get("transcript_lag_ms") is not None:  # voice turns whose transcript arrived before the reply ended
+        line["transcript_lag_ms"] = record["transcript_lag_ms"]
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")

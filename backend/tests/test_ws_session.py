@@ -247,6 +247,42 @@ def test_interrupt_truncates_to_heard_audio(harness):
     assert {"type": "conversation.item.truncate", "item_id": "a1", "content_index": 0, "audio_end_ms": 100} in sent
 
 
+def test_cancelled_response_final_transcript_not_forwarded(harness):
+    """Barge-in: the final transcript of a cancelled response may contain unheard words, so it is dropped."""
+    def script(ev):
+        if ev["type"] == "response.create":
+            return [{"type": "response.created", "response": {"id": "r1"}},
+                    {"type": "response.output_audio_transcript.delta", "response_id": "r1", "item_id": "a1",
+                     "delta": "Well, "},
+                    {"type": "response.output_audio.delta", "response_id": "r1", "item_id": "a1", "delta": AUDIO_100MS}]
+        if ev["type"] == "response.cancel":
+            return [{"type": "response.output_audio_transcript.done", "response_id": "r1", "item_id": "a1",
+                     "transcript": "Well, UNHEARD-WORDS here."},
+                    {"type": "response.done", "response": {"id": "r1", "status": "cancelled"}}]
+        return text_reply(ev)
+    harness["script"] = script
+    with TestClient(main.app).websocket_connect("/ws/session?patient_id=case_01&mode=voice") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "text.send", "text": "hi"})
+        recv_until(ws, "audio.delta")
+        ws.send_json({"type": "interrupt", "played_ms": 50})
+        ws.send_json({"type": "session.end"})
+        msgs = recv_until(ws, "session.ended")
+    assert not any("UNHEARD" in json.dumps(m) for m in msgs)
+    assert not any(m["type"] == "transcript.final" and m.get("role") == "patient" for m in msgs)
+
+
+def test_completed_response_final_transcript_still_forwarded(harness):
+    with TestClient(main.app).websocket_connect("/ws/session?patient_id=case_01&mode=text") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "text.send", "text": "hi"})
+        msgs = recv_until(ws, "latency")
+        ws.send_json({"type": "session.end"})
+        recv_until(ws, "session.ended")
+    assert any(m["type"] == "transcript.final" and m["role"] == "patient" and m["text"] == "It's my chest."
+               for m in msgs)
+
+
 def test_speech_started_forwarded_and_voice_latency(harness):
     def script(ev):
         if ev["type"] == "input_audio_buffer.append":
