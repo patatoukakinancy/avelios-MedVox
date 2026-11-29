@@ -39,8 +39,11 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: P
             : 'Practise history-taking with a virtual patient.'}
         </p>
         {teacher && (
-          <button type="button" className="secondary create-link" onClick={onCreate}>
-            Teacher: create a new patient
+          <button type="button" className="create-link" onClick={onCreate}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M8 2.5v11M2.5 8h11" />
+            </svg>
+            Create new patient
           </button>
         )}
       </header>

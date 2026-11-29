@@ -1008,7 +1008,16 @@ input:disabled {
 /* Teacher: create a patient */
 
 .create-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 14px;
+}
+
+.create-link svg {
+  stroke: currentcolor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
 }
 
 .create main,
