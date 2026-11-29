@@ -40,15 +40,17 @@ export function PatientSelect({ role, mode, onModeChange, onStart, onCreate, onR
   }
 
   return (
-    <main>
-      <header className="intro">
-        <p className="brand">{teacher ? 'MedVox · Teacher' : 'MedVox'}</p>
-        <h1>{teacher ? 'Manage patients' : 'Choose a patient'}</h1>
-        <p className="muted">
-          {teacher
-            ? 'Create virtual patients and try them out yourself.'
-            : 'Practise history-taking with a virtual patient.'}
-        </p>
+    <main className="patient-list">
+      <header className="intro split">
+        <p className="brand">{teacher ? 'MedVox · Teacher' : 'MedVox · Student'}</p>
+        <div>
+          <h1>{teacher ? 'Manage patients' : 'Choose a patient'}</h1>
+          <p className="muted">
+            {teacher
+              ? 'Create virtual patients and try them out yourself.'
+              : 'Practise history-taking with a virtual patient.'}
+          </p>
+        </div>
         <div className="intro-actions">
           {teacher && (
             <button type="button" className="create-link" onClick={onCreate}>

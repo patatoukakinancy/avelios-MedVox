@@ -86,7 +86,7 @@ export function Submissions({ role, onBack }: Props) {
   return (
     <main>
       <header className="intro">
-        <p className="brand">{teacher ? 'MedVox · Teacher' : 'MedVox'}</p>
+        <p className="brand">{teacher ? 'MedVox · Teacher' : 'MedVox · Student'}</p>
         <h1>{teacher ? 'Student recordings' : 'My recordings and feedback'}</h1>
         <p className="muted">
           {teacher

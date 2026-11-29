@@ -219,6 +219,30 @@ button.role-toggle[aria-checked='true']:hover:not(:disabled) {
   text-transform: uppercase;
 }
 
+main.patient-list {
+  max-width: 860px;
+}
+
+/* The title on the left and the actions level with it on the right. In a narrow window the actions
+   drop below the title. */
+.intro.split {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px 16px;
+}
+
+.intro.split .brand {
+  width: 100%;
+  /* The brand stays close to the title, whatever the gap between wrapped rows is. */
+  margin-bottom: -6px;
+}
+
+.intro.split .intro-actions {
+  margin-top: 0;
+}
+
 .mode-picker {
   display: flex;
   gap: 20px;
