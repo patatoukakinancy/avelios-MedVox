@@ -383,6 +383,34 @@ main.patient-file {
   font-size: 0.95rem;
 }
 
+/* The name on the left; the complaint, difficulty and length level with it at the right edge. */
+.file-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.file-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  /* A long complaint takes a second line and stays beside the name. */
+  max-width: 360px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* In a narrow window it drops below the name and lines up with it. */
+@media (max-width: 600px) {
+  .file-summary {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
 .file-try {
   display: flex;
   flex-wrap: wrap;

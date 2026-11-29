@@ -128,19 +128,23 @@ export function PatientFile({ patient, mode, onModeChange, onBack, onTry }: Prop
       </header>
 
       <section className="editor-section">
-        <div className="identity">
-          <PatientPortrait patientId={patient.patient_id} name={card.display_name} />
-          <div>
-            <h1>{card.display_name}</h1>
-            <p className="muted">
-              {card.age}, {card.sex} · {card.setting}
-            </p>
+        <div className="file-head">
+          <div className="identity">
+            <PatientPortrait patientId={patient.patient_id} name={card.display_name} />
+            <div>
+              <h1>{card.display_name}</h1>
+              <p className="muted">
+                {card.age}, {card.sex} · {card.setting}
+              </p>
+            </div>
           </div>
-        </div>
-        <p className="complaint">{card.presenting_complaint}</p>
-        <div className="meta">
-          <span className={`badge ${card.difficulty}`}>{card.difficulty}</span>
-          <span className="muted">about {card.estimated_minutes} min</span>
+          <div className="file-summary">
+            <p className="complaint">{card.presenting_complaint}</p>
+            <div className="meta">
+              <span className={`badge ${card.difficulty}`}>{card.difficulty}</span>
+              <span className="muted">about {card.estimated_minutes} min</span>
+            </div>
+          </div>
         </div>
         <div className="file-try">
           <ModePicker mode={mode} onModeChange={onModeChange} />
