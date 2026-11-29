@@ -54,6 +54,9 @@ class Settings:
     generate_timeout_seconds: float = 90
     generate_reasoning_effort: str | None = "low"
     generate_max_output_tokens: int = 8000  # a full case is ~2-3k tokens; includes reasoning tokens
+    # GET /cases/{patient_id}: hidden clinical facts for the teacher's patient file. There is no login, so while
+    # this is on, anyone who can reach the server can read them. Off by default.
+    teacher_view_enabled: bool = False
 
     @property
     def upstream_configured(self) -> bool:
@@ -152,6 +155,7 @@ def get_settings() -> Settings:
         mood_speed_enabled=_bool("MOOD_SPEED", True),
         debug_events=_bool("DEBUG_EVENTS", False),
         epilogue_enabled=_bool("EPILOGUE_ENABLED", True),
+        teacher_view_enabled=_bool("TEACHER_VIEW", False),
         eval_model=_str("EVAL_MODEL"),
         eval_timeout_seconds=min(25.0, max(1.0, _num("EVAL_TIMEOUT_SECONDS", 20, float))),
         eval_reasoning_effort=None if eval_effort.lower() == "none" else eval_effort,

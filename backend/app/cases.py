@@ -71,6 +71,28 @@ def delete_case(patient_id: str, cases_dir: Path = CASES_DIR) -> None:
         raise CaseNotFound(patient_id) from None
 
 
+# What the teacher's patient file shows, field by field. A field added to the case format stays on the server
+# until it is added here.
+FILE_FACT_FIELDS = {"id", "category", "truth", "patient_says", "disclosure", "first_answer", "reveal_when"}
+FILE_BEHAVIOUR_FIELDS = {"personality", "speaking_style", "emotional_state", "opening_line",
+                         "ideas_concerns_expectations", "question_for_doctor"}
+
+
+def teacher_file(case: PatientCase) -> dict:
+    """Holds hidden clinical facts. Only for GET /cases/{patient_id}, which is off unless TEACHER_VIEW is set."""
+    background = case.clinical_background
+    return {
+        "patient_id": case.patient_id,
+        "public_card": case.public_card.model_dump(),
+        "clinical_background": {
+            "occupation": background.occupation,
+            "social_context": background.social_context,
+            "facts": [fact.model_dump(include=FILE_FACT_FIELDS, exclude_none=True) for fact in background.facts],
+        },
+        "osce_behavior": case.osce_behavior.model_dump(include=FILE_BEHAVIOUR_FIELDS),
+    }
+
+
 class CaseLimitReached(Exception):
     """All case_00 .. case_99 ids are taken."""
 

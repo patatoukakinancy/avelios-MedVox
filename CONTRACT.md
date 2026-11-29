@@ -2,7 +2,9 @@
 
 ## Rule
 Frontend only ever sees `public_card`. Hidden clinical facts never leave the backend.
-One exception: the `epilogue` message (see WebSocket), sent only once the consultation is over. Only the content of that message may leave.
+Exceptions:
+1. The `epilogue` message (see WebSocket), sent only once the consultation is over. Only the content of that message may leave.
+2. The teacher tools: the draft returned by POST /generate-case, and the patient file of GET /cases/{patient_id}, which is off unless the backend runs with TEACHER_VIEW=1. The student view never shows or requests either.
 
 ## public_card
 { "display_name": str, "age": int, "sex": "female|male", "setting": str, "presenting_complaint": str, "difficulty": "easy|medium|hard", "estimated_minutes": int }
@@ -88,6 +90,17 @@ Further backend-only, optional additions to `osce_behavior` (never in the patien
 - `avoid_terms`: [str], medical words this patient must never say about their own symptoms (checked by the case lint and by scripts/behavior_check.py).
 - `rubric_extra`: [{id, section, label, critical, hint?}], up to 12 disease-specific feedback items.
 A generated draft always has both; a saved case does not need them.
+
+## GET /cases/{patient_id}  (implemented, teacher tool; additive; CHANGE to the public_card rule)
+The teacher's patient file. **It holds hidden clinical facts.** There is no login, so while it is switched on, **anyone who can reach the server can read them** (the built-in patients' too). It is off by default; keep it off while students are being assessed. No model is called.
+
+200 (with `Cache-Control: no-store`), exactly these fields:
+{ "patient_id": str, "public_card": {...},
+  "clinical_background": { "occupation": str, "social_context": str, "facts": [{ "id", "category", "truth", "patient_says", "disclosure", "first_answer"?, "reveal_when"? }] },
+  "osce_behavior": { "personality", "speaking_style", "emotional_state", "opening_line", "ideas_concerns_expectations": { "ideas", "concerns", "expectations" }, "question_for_doctor" } }
+Never sent: reveal_patterns, voice, emotional_cues, reaction_to_plan, unknown_question_response, persona, avoid_terms, rubric_extra.
+
+Errors: 403 teacher_view_off (TEACHER_VIEW is not set; the same for every id), 400 bad_request, 404 not_found. Errors use { "error": {"code": str, "message": str} }.
 
 ## DELETE /cases/{patient_id}  (implemented, teacher tool; additive)
 Deletes a saved case for good. No body. No login: it is as open as the other routes (the teacher view in the frontend is not access control).

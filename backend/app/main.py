@@ -15,7 +15,7 @@ from . import evaluate as eval_mod
 from . import session as session_mod
 from . import submissions as subs_mod
 from .cases import (CaseLimitReached, CaseNotFound, CaseProtected, InvalidPatientId, delete_case, list_patients,
-                    load_case, save_case)
+                    load_case, save_case, teacher_file)
 from .config import get_cors_origins, get_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -161,6 +161,21 @@ async def post_cases(request: Request) -> JSONResponse:
     log.info("save-case patient_id=%s status=201", saved.patient_id)
     return JSONResponse(status_code=201, content={"patient_id": saved.patient_id,
                                                    "public_card": saved.public_card.model_dump()})
+
+
+@app.get("/cases/{patient_id}")
+def get_case_file(patient_id: str) -> JSONResponse:
+    """Teacher tool: the patient file, hidden clinical facts included. Refused unless TEACHER_VIEW is set."""
+    if not settings_provider().teacher_view_enabled:  # first, so that no case is even read while it is off
+        return _http_error(403, "teacher_view_off", "the teacher's patient file is switched off on this server")
+    try:
+        case = load_case(patient_id)
+    except InvalidPatientId:
+        return _http_error(400, "bad_request", "invalid patient_id")
+    except (CaseNotFound, ValueError):
+        return _http_error(404, "not_found", "unknown patient_id")
+    log.info("case-file patient_id=%s status=200", case.patient_id)
+    return JSONResponse(teacher_file(case), headers={"Cache-Control": "no-store"})
 
 
 @app.delete("/cases/{patient_id}")
