@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { RoleToggle } from './components/RoleToggle'
 import type { PatientSummary, SessionMode } from './protocol'
+import { useRole } from './role'
 import { Consultation } from './screens/Consultation'
 import { CreatePatient } from './screens/CreatePatient'
 import { PatientSelect } from './screens/PatientSelect'
@@ -14,6 +16,7 @@ export default function App() {
   const [attempt, setAttempt] = useState(0)
   // The teacher's screen for creating a patient.
   const [creating, setCreating] = useState(false)
+  const [role, setRole] = useRole()
 
   if (!patient && creating) {
     return (
@@ -29,7 +32,21 @@ export default function App() {
     )
   }
   if (!patient) {
-    return <PatientSelect mode={mode} onModeChange={setMode} onStart={setPatient} onCreate={() => setCreating(true)} />
+    // The switch is not shown during a consultation or while creating: neither may be lost by a click.
+    return (
+      <>
+        <div className="top-bar">
+          <RoleToggle role={role} onRoleChange={setRole} />
+        </div>
+        <PatientSelect
+          role={role}
+          mode={mode}
+          onModeChange={setMode}
+          onStart={setPatient}
+          onCreate={() => setCreating(true)}
+        />
+      </>
+    )
   }
   return (
     <Consultation

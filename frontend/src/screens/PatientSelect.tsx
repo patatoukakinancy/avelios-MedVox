@@ -3,15 +3,18 @@ import { listPatients } from '../api/patients'
 import { ModePicker } from '../components/ModePicker'
 import { PatientPortrait } from '../components/PatientPortrait'
 import type { PatientSummary, SessionMode } from '../protocol'
+import type { Role } from '../role'
 
 interface Props {
+  role: Role
   mode: SessionMode
   onModeChange: (mode: SessionMode) => void
   onStart: (patient: PatientSummary) => void
   onCreate: () => void
 }
 
-export function PatientSelect({ mode, onModeChange, onStart, onCreate }: Props) {
+export function PatientSelect({ role, mode, onModeChange, onStart, onCreate }: Props) {
+  const teacher = role === 'teacher'
   // null while loading
   const [patients, setPatients] = useState<PatientSummary[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -28,12 +31,18 @@ export function PatientSelect({ mode, onModeChange, onStart, onCreate }: Props) 
   return (
     <main>
       <header className="intro">
-        <p className="brand">MedVox</p>
-        <h1>Choose a patient</h1>
-        <p className="muted">Practise history-taking with a virtual patient.</p>
-        <button type="button" className="secondary create-link" onClick={onCreate}>
-          Teacher: create a new patient
-        </button>
+        <p className="brand">{teacher ? 'MedVox · Teacher' : 'MedVox'}</p>
+        <h1>{teacher ? 'Manage patients' : 'Choose a patient'}</h1>
+        <p className="muted">
+          {teacher
+            ? 'Create virtual patients and try them out yourself.'
+            : 'Practise history-taking with a virtual patient.'}
+        </p>
+        {teacher && (
+          <button type="button" className="secondary create-link" onClick={onCreate}>
+            Teacher: create a new patient
+          </button>
+        )}
       </header>
       <ModePicker mode={mode} onModeChange={onModeChange} />
       {failed && (
